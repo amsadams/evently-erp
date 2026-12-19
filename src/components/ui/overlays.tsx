@@ -16,7 +16,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="animate-overlay fixed inset-0 z-50 bg-ink/40 backdrop-blur-[1px]" />
+        <Dialog.Overlay className="animate-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
         <Dialog.Content
           className={cn("animate-pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line bg-surface shadow-2xl", w)}
           aria-describedby={description ? undefined : undefined}
@@ -42,7 +42,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="animate-overlay fixed inset-0 z-50 bg-ink/30" />
+        <Dialog.Overlay className="animate-overlay fixed inset-0 z-50 bg-overlay" />
         <Dialog.Content className={cn("animate-sheet fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-surface shadow-2xl", width)}>
           <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
             <div>

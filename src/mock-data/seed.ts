@@ -7,6 +7,8 @@ import type {
 import { toISODate } from "@/lib/formatting";
 import { computeQuote } from "@/lib/calculations/quote";
 import { agreementTotal } from "@/lib/calculations/quote";
+import { extendSeed } from "./seed-extra";
+import { DEFAULT_ATTENDANCE, DEFAULT_DOC_TEMPLATES, DEFAULT_SECURITY, DEFAULT_SHARING } from "./defaults";
 
 const today = new Date();
 export const dayOffset = (n: number) => toISODate(addDays(today, n));
@@ -512,7 +514,8 @@ const settings: CompanySettings = {
     Enquiry: ["Planning", "Confirmed", "On Hold", "Cancelled"], Planning: ["Confirmed", "On Hold", "Cancelled"], Confirmed: ["In Progress", "On Hold", "Cancelled", "Planning"],
     "In Progress": ["Completed", "Cancelled"], Completed: [], Cancelled: ["Enquiry"], "On Hold": ["Planning", "Confirmed", "Cancelled"],
   } as Record<EventStatus, EventStatus[]>,
-  notificationPrefs: { event: true, task: true, quotation: true, vendor: true, payment: true, inventory: true, conflict: true, document: true, assignment: true, system: true },
+  notificationPrefs: { event: true, task: true, quotation: true, vendor: true, payment: true, inventory: true, conflict: true, document: true, assignment: true, system: true, meeting: true, attendance: true, feedback: true },
+  docTemplates: DEFAULT_DOC_TEMPLATES, attendance: DEFAULT_ATTENDANCE, security: DEFAULT_SECURITY, sharing: DEFAULT_SHARING,
 };
 
 const notifications: AppNotification[] = [
@@ -520,7 +523,7 @@ const notifications: AppNotification[] = [
 ];
 
 export function buildSeed(): DB {
-  return JSON.parse(JSON.stringify({
+  return extendSeed(JSON.parse(JSON.stringify({
     settings, roles, users, departments, eventTypes, clients, communications: [
       { id: "cm1", clientId: "c1", kind: "meeting", summary: "Venue walkthrough in Udaipur with family. Agreed on pastel palette.", at: ts(-70), byUserId: "u3", minutes: "Attendees: Ananya, Rajesh Sharma, Rohan. Agreed theme: ivory & blush. Action: share 3 mandap options.", followUpAt: dayOffset(-60) },
       { id: "cm2", clientId: "c1", kind: "call", summary: "Discussed guest transport and airport pickups.", at: ts(-12), byUserId: "u3" },
@@ -532,5 +535,5 @@ export function buildSeed(): DB {
       { id: "au2", at: ts(-1, 11), userId: "u4", action: "Updated", entity: "Quotation", entityId: "q4", eventId: "e4", summary: "Quotation QT/2026-27/0004 marked as Sent" },
       { id: "au3", at: ts(-3, 15), userId: "u5", action: "Recorded", entity: "Payment", entityId: "pay1", eventId: "e1", summary: "Payment received for Sharma–Kapoor Destination Wedding" },
     ], documents: [],
-  } satisfies DB));
+  })) as DB);
 }

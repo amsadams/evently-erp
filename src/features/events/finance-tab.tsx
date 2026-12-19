@@ -114,7 +114,7 @@ export function FinanceTab({ eventId }: { eventId: string }) {
       </div>
 
       <Card className="mt-4"><CardHeader title="Budget vs actual by department" description="Planned department budget vs committed vendor cost + recorded expenses" />
-        <div className="p-4">{ev.plans.length ? <MoneyBarChart data={chart} series={[{ key: "Budget", label: "Budget", color: "#C9CEDD" }, { key: "Actual", label: "Committed + expenses", color: "#6D4AFF" }]} /> : <p className="py-8 text-center text-xs text-muted">Add department budgets in the Departments tab.</p>}</div>
+        <div className="p-4">{ev.plans.length ? <MoneyBarChart data={chart} series={[{ key: "Budget", label: "Budget", color: "var(--chart-muted)" }, { key: "Actual", label: "Committed + expenses", color: "var(--primary)" }]} /> : <p className="py-8 text-center text-xs text-muted">Add department budgets in the Departments tab.</p>}</div>
         <div className="border-t border-line px-4 py-3 text-xs text-muted"><Progress value={f.estimatedRevenue ? (f.received / f.estimatedRevenue) * 100 : 0} tone="success" className="mb-1.5" />Collected {f.estimatedRevenue ? Math.round((f.received / f.estimatedRevenue) * 100) : 0}% of {f.basis.toLowerCase()} value.</div></Card>
 
       <InvoiceDialog open={!!invOpen} onOpenChange={(o) => !o && setInvOpen(null)} eventId={eventId} milestoneId={invOpen?.milestoneId} />

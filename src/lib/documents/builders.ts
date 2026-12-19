@@ -50,7 +50,7 @@ export function quotationDoc(db: DB, q: Quotation): DocSnapshot {
   // sub-total is simpler to present as net-of-discount value
   totals[0] = ["Sub-total (after discounts)", pdfMoney(t.grossTotal - t.discountTotal + t.chargesTotal - (q.body.taxMode === "inclusive" ? 0 : 0))];
   return {
-    title: q.title, docLabel: "QUOTATION", ref: q.ref, version: q.version, date: today(), status: q.status,
+    kind: "Client Quotation", title: q.title, docLabel: "QUOTATION", ref: q.ref, version: q.version, date: today(), status: q.status,
     parties: [companyParty(db), clientParty(db, q.clientId, "Prepared for")],
     meta: [...eventMeta(db, q.eventId), ["Valid until", fmtDate(q.validUntil)], ["Tax treatment", q.body.taxMode === "exclusive" ? "Taxes extra" : q.body.taxMode === "inclusive" ? "Tax inclusive" : "No tax applied"]],
     tables: [{ columns: ["#", "Description", "Qty", "Unit", "Rate", "Disc.", "Tax", "Amount"], rows, align: ["left", "left", "right", "left", "right", "right", "right", "right"] }],
@@ -69,7 +69,7 @@ export function vendorRequirementDoc(db: DB, a: VendorAssignment): DocSnapshot {
     ? [String(i + 1), l.name, String(l.qty), l.unit, l.responsible === "vendor" ? "Vendor" : "Internal team", moneyPlain(l.agreedRate), moneyPlain(agreementLineAgreed(l)), l.remarks || "-"]
     : [String(i + 1), l.name, String(l.qty), l.unit, l.responsible === "vendor" ? "Vendor" : "Internal team", l.remarks || "-"]);
   return {
-    title: `Requirement list - ${a.scope}`, docLabel: priced ? "VENDOR REQUIREMENT - CONFIRMED SCOPE" : "VENDOR REQUIREMENT / REQUEST FOR QUOTATION", ref: a.ref + "/REQ", version: a.version, date: today(), status: a.status,
+    kind: "Vendor Requirement", title: `Requirement list - ${a.scope}`, docLabel: priced ? "VENDOR REQUIREMENT - CONFIRMED SCOPE" : "VENDOR REQUIREMENT / REQUEST FOR QUOTATION", ref: a.ref + "/REQ", version: a.version, date: today(), status: a.status,
     parties: [companyParty(db, "Issued by"), vendorParty(db, a.vendorId, "Issued to")],
     meta: [...eventMeta(db, a.eventId), ["Department", dept], ["Setup / arrival", a.setupTime || "-"], ["Deadline", fmtDate(a.deadline)], ["Document status", a.status]],
     tables: [{
@@ -93,7 +93,7 @@ export function vendorRequirementDoc(db: DB, a: VendorAssignment): DocSnapshot {
 export function purchaseOrderDoc(db: DB, a: VendorAssignment): DocSnapshot {
   const rows = a.lines.map((l, i) => [String(i + 1), l.name, String(l.qty), l.unit, moneyPlain(l.agreedRate), l.discountPct ? `${l.discountPct}%` : "-", moneyPlain(agreementLineAgreed(l))]);
   return {
-    title: `Work order - ${a.scope}`, docLabel: "PURCHASE / WORK ORDER", ref: a.poRef ?? a.ref, version: a.version, date: today(), status: a.status,
+    kind: "Purchase / Work Order", title: `Work order - ${a.scope}`, docLabel: "PURCHASE / WORK ORDER", ref: a.poRef ?? a.ref, version: a.version, date: today(), status: a.status,
     parties: [companyParty(db, "Ordered by"), vendorParty(db, a.vendorId, "Vendor")],
     meta: [...eventMeta(db, a.eventId), ["Agreement", a.ref], ["Setup / arrival", a.setupTime || "-"], ["Delivery deadline", fmtDate(a.deadline)]],
     tables: [{ columns: ["#", "Item / service", "Qty", "Unit", "Agreed rate", "Disc.", "Amount"], rows, align: ["left", "left", "right", "left", "right", "right", "right"] }],
@@ -119,7 +119,7 @@ export function invoiceDoc(db: DB, inv: Invoice): DocSnapshot {
   if (inv.type !== "Credit Note") { totals.push(["Received", pdfMoney(paid)]); totals.push(["Balance due", pdfMoney(Math.max(0, inv.total - paid)), true]); }
   const so = db.salesOrders.find((s) => s.id === inv.salesOrderId);
   return {
-    title: `${inv.type} ${inv.ref}`, docLabel: label, ref: inv.ref, version: 1, date: fmtDate(inv.issueDate), status: inv.status,
+    kind: inv.type === "Credit Note" ? "Credit Note" : "Client Invoice", title: `${inv.type} ${inv.ref}`, docLabel: label, ref: inv.ref, version: 1, date: fmtDate(inv.issueDate), status: inv.status,
     parties: [companyParty(db), clientParty(db, inv.clientId)],
     meta: [...eventMeta(db, inv.eventId), ["Invoice type", `${inv.type} - ${inv.kind}`], ["Due date", fmtDate(inv.dueDate)], ...(so ? [["Sales order", so.ref] as [string, string]] : []), ["Place of supply", db.events.find((e) => e.id === inv.eventId)?.city ?? "-"]],
     tables: [{ columns: ["#", "Description", "Tax", "Amount"], rows, align: ["left", "left", "right", "right"] }],
@@ -136,7 +136,7 @@ export function invoiceDoc(db: DB, inv: Invoice): DocSnapshot {
 export function receiptDoc(db: DB, p: Payment): DocSnapshot {
   const inv = db.invoices.find((i) => i.id === p.invoiceId);
   return {
-    title: `Payment receipt ${p.ref}`, docLabel: "PAYMENT RECEIPT", ref: p.ref, version: 1, date: fmtDate(p.date), status: "Issued",
+    kind: "Payment Receipt", title: `Payment receipt ${p.ref}`, docLabel: "PAYMENT RECEIPT", ref: p.ref, version: 1, date: fmtDate(p.date), status: "Issued",
     parties: [companyParty(db, "Received by"), p.category === "vendor" ? vendorParty(db, p.partyId, "Paid to") : clientParty(db, p.partyId, "Received from")],
     meta: [...eventMeta(db, p.eventId), ["Payment method", p.method], ["Reference / UTR", p.reference || "-"]],
     tables: [{ columns: ["Applied to", "Amount"], rows: [[inv ? `${inv.type} ${inv.ref}` : "Advance / on account", moneyPlain(p.amount)]], align: ["left", "right"] }],
@@ -151,7 +151,7 @@ export function expenseReportDoc(db: DB, eventId: string): DocSnapshot {
   const ev = db.events.find((e) => e.id === eventId)!;
   const exps = db.expenses.filter((e) => e.eventId === eventId);
   return {
-    title: `Expense report - ${ev.title}`, docLabel: "EXPENSE REPORT", ref: `EXR/${ev.ref}`, version: 1, date: today(), status: "Generated",
+    kind: "Expense Report", title: `Expense report - ${ev.title}`, docLabel: "EXPENSE REPORT", ref: `EXR/${ev.ref}`, version: 1, date: today(), status: "Generated",
     parties: [companyParty(db, "Company")], meta: eventMeta(db, eventId),
     tables: [{ columns: ["Date", "Category", "Payee", "Method", "Status", "Amount"], rows: exps.map((e) => [fmtDate(e.date), e.category, e.payee, e.method, e.status, moneyPlain(e.amount)]), align: ["left", "left", "left", "left", "left", "right"] }],
     totals: [["Total expenses (excl. rejected)", pdfMoney(exps.filter((e) => e.status !== "Rejected").reduce((a, e) => a + e.amount, 0)), true]],
@@ -165,7 +165,7 @@ export function eventSummaryDoc(db: DB, eventId: string): DocSnapshot {
   const client = db.clients.find((c) => c.id === ev.clientId);
   const f = eventFinancials(db, ev);
   return {
-    title: `Event summary - ${ev.title}`, docLabel: "EVENT SUMMARY", ref: `EVS/${ev.ref}`, version: 1, date: today(), status: ev.status,
+    kind: "Event Summary", title: `Event summary - ${ev.title}`, docLabel: "EVENT SUMMARY", ref: `EVS/${ev.ref}`, version: 1, date: today(), status: ev.status,
     parties: [companyParty(db, "Prepared by"), { label: "Client", lines: [client?.name ?? "-", client?.phone ?? ""] }],
     meta: [...eventMeta(db, eventId), ["Status", ev.status], ["Guests", String(ev.guests)], ["Coordinator", db.users.find((u) => u.id === ev.coordinatorId)?.name ?? "-"]],
     tables: [
@@ -187,11 +187,38 @@ export function settlementDoc(db: DB, eventId: string): DocSnapshot {
     ["Vendors", "Paid", moneyPlain(f.vendorPaid)], ["Vendors", "Payable outstanding", moneyPlain(f.vendorPayable)], ["Expenses", "Recorded", moneyPlain(f.expensesRecorded)], ["Expenses", "Paid", moneyPlain(f.expensesPaid)],
   ];
   return {
-    title: `Settlement statement - ${ev.title}`, docLabel: "EVENT SETTLEMENT STATEMENT", ref: `SET/${ev.ref}`, version: 1, date: today(), status: ev.closure ? "Closed" : "Draft",
+    kind: "Settlement Statement", title: `Settlement statement - ${ev.title}`, docLabel: "EVENT SETTLEMENT STATEMENT", ref: `SET/${ev.ref}`, version: 1, date: today(), status: ev.closure ? "Closed" : "Draft",
     parties: [companyParty(db, "Prepared by"), clientParty(db, ev.clientId, "Client")], meta: eventMeta(db, eventId),
     tables: [{ columns: ["Side", "Measure", "Amount"], rows, align: ["left", "left", "right"] }],
     totals: [["Actual result (invoiced - vendor bills - expenses)", pdfMoney(f.actualResult), true], ["Actual margin", `${f.actualMargin.toFixed(1)}%`], ["Estimated profit (committed basis)", pdfMoney(f.estimatedProfit)], ["Net cash position (received - paid)", pdfMoney(f.cashPosition)]],
     notes: [{ heading: "Definitions", text: "Estimated = contract value less committed vendor cost and recorded expenses. Actual = invoiced revenue less approved vendor bills and recorded expenses. Cash = received less paid." }],
     signatures: ["Prepared by - Finance", "Approved by - Management"],
+  };
+}
+
+/* ---------------- run of show (cue sheet) ---------------- */
+export function runOfShowDoc(db: DB, eventId: string): DocSnapshot {
+  const ev = db.events.find((e) => e.id === eventId)!;
+  const items = (db.runOfShow ?? []).filter((r) => r.eventId === eventId).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const days = [...new Set(items.map((i) => i.date))];
+  return {
+    kind: "Run of Show", title: `Run of show - ${ev.title}`, docLabel: "RUN OF SHOW", ref: `ROS/${ev.ref}`, version: 1, date: today(), status: ev.status,
+    parties: [companyParty(db, "Production"), clientParty(db, ev.clientId, "Client")],
+    meta: [...eventMeta(db, eventId), ["Coordinator", db.users.find((u) => u.id === ev.coordinatorId)?.name ?? "-"], ["Crew", (ev.crew ?? []).map((c) => db.users.find((u) => u.id === c.userId)?.name).join(", ") || "-"]],
+    tables: days.map((d) => ({
+      heading: fmtDate(d, "EEEE, dd MMM yyyy"), columns: ["Time", "Cue", "Location", "Owner", "Vendor", "Notes"],
+      rows: items.filter((i) => i.date === d).map((i) => [`${i.time}${i.endTime ? "-" + i.endTime : ""}`, i.title, i.location, db.users.find((u) => u.id === i.ownerId)?.name ?? "-", db.vendors.find((v) => v.id === i.vendorId)?.name ?? "-", i.notes || "-"]),
+    })),
+    totals: [], notes: [{ heading: "Emergency contacts", text: (ev.crew ?? []).map((c) => { const u = db.users.find((x) => x.id === c.userId); return `${u?.name} (${c.role}) ${u?.phone}`; }).join("\n") }], signatures: [],
+  };
+}
+
+/* ---------------- generic ledger statement ---------------- */
+export function ledgerDoc(db: DB, title: string, party: { label: string; lines: string[] }, period: string, columns: string[], rows: string[][], totals: [string, string, boolean?][]): DocSnapshot {
+  return {
+    kind: "Ledger Statement", title, docLabel: "STATEMENT OF ACCOUNT", ref: `LED/${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`, version: 1, date: today(), status: "Generated",
+    parties: [companyParty(db, "From"), party], meta: [["Period", period]],
+    tables: [{ columns, rows, align: columns.map((c, i) => (i >= columns.length - 3 ? "right" : "left")) as ("left" | "right")[] }],
+    totals, notes: [], signatures: [], disclaimer: "Computer-generated statement. Please report discrepancies within 15 days.",
   };
 }

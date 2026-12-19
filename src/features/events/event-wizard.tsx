@@ -39,7 +39,7 @@ export function EventWizard() {
     resolver: zodResolver(eventBasicsSchema as any), mode: "onTouched",
     defaultValues: {
       title: "", clientId: params.get("client") ?? "", typeId: db.eventTypes[0]?.id ?? "", coordinatorId: user?.id ?? "", priority: "Medium", status: "Planning", venue: "", city: "",
-      startDate: toISODate(addDays(new Date(), 45)), endDate: toISODate(addDays(new Date(), 45)), startTime: "17:00", endTime: "23:00", guests: 150, budget: 0, description: "", logistics: "",
+      startDate: params.get("date") ?? toISODate(addDays(new Date(), 45)), endDate: params.get("date") ?? toISODate(addDays(new Date(), 45)), startTime: "17:00", endTime: "23:00", guests: 150, budget: 0, description: "", logistics: "",
     },
   });
   const v = form.watch();

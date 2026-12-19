@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -7,11 +8,11 @@ import { cn } from "@/lib/utils";
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 type Size = "sm" | "md" | "icon";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:bg-[#5b3beb] shadow-sm",
-  secondary: "bg-subtle text-ink hover:bg-[#e8ebf4]",
+  primary: "bg-primary text-primary-fg hover:bg-primary-hover shadow-sm",
+  secondary: "bg-subtle text-ink hover:bg-subtle-hover",
   outline: "border border-line bg-surface text-ink hover:bg-subtle",
   ghost: "text-muted hover:bg-subtle hover:text-ink",
-  danger: "bg-danger text-white hover:bg-[#a82c42]",
+  danger: "bg-danger text-white hover:bg-danger-hover",
 };
 const SIZES: Record<Size, string> = { sm: "h-8 px-3 text-xs gap-1.5", md: "h-9 px-3.5 text-sm gap-2", icon: "h-9 w-9" };
 
@@ -31,7 +32,7 @@ Button.displayName = "Button";
 
 /* ---------- Inputs ---------- */
 const FieldCtx = React.createContext<{ id?: string; invalid?: boolean }>({});
-const inputBase = "w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-[#9aa1b4] transition-colors hover:border-[#cfd4e2] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-subtle disabled:text-muted";
+const inputBase = "w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-placeholder transition-colors hover:border-line-strong focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-subtle disabled:text-muted";
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => {
   const ctx = React.useContext(FieldCtx);
   return (
@@ -117,6 +118,8 @@ const STATUS_TONE: Record<string, Tone> = {
   "Internal Review": "warning", Rejected: "danger", Expired: "danger", Converted: "success", Issued: "info", "Partially Paid": "warning", Paid: "success", Overdue: "danger", Void: "neutral",
   Pending: "warning", Disputed: "danger", "To Do": "neutral", Ongoing: "warning", Archived: "neutral", Active: "success", "Low": "neutral", Medium: "info", High: "warning", Critical: "danger",
   New: "info", Contacted: "primary", Proposal: "warning", Negotiation: "warning", Won: "success", Lost: "danger",
+  Present: "success", Late: "warning", "Half day": "warning", Absent: "danger", Leave: "neutral", "On site": "info", Scheduled: "info", "No show": "danger",
+  Accepted: "success", Declined: "danger", Maybe: "warning", Hot: "danger", Warm: "warning", Cold: "info", "Changes requested": "warning", Revoked: "neutral",
 };
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return <Badge tone={STATUS_TONE[status] ?? "neutral"} className={className}>{status}</Badge>;
@@ -152,7 +155,7 @@ export function Stat({ label, value, sub, tone, basis, icon, href }: { label: st
       </div>
     </Card>
   );
-  return href ? <a href={href} className="block rounded-xl focus-visible:outline-offset-0">{inner}</a> : inner;
+  return href ? <Link href={href} className="block rounded-xl focus-visible:outline-offset-0">{inner}</Link> : inner;
 }
 
 export function EmptyState({ icon, title, description, action }: { icon?: React.ReactNode; title: string; description?: string; action?: React.ReactNode }) {
@@ -167,7 +170,7 @@ export function EmptyState({ icon, title, description, action }: { icon?: React.
 }
 
 export function Progress({ value, tone = "primary", className }: { value: number; tone?: Tone; className?: string }) {
-  const color = { primary: "bg-primary", success: "bg-success", warning: "bg-[#d98a1f]", danger: "bg-danger", info: "bg-info", neutral: "bg-muted" }[tone];
+  const color = { primary: "bg-primary", success: "bg-success", warning: "bg-amber", danger: "bg-danger", info: "bg-info", neutral: "bg-muted" }[tone];
   return (
     <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-subtle", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn("h-full rounded-full transition-all", color)} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />

@@ -10,5 +10,5 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: external ?? "http://localhost:3100", trace: "retain-on-failure", viewport: { width: 1366, height: 860 } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: external ? undefined : { command: "npm run build && npm run start -- -p 3100", url: "http://localhost:3100", reuseExistingServer: true, timeout: 300_000 },
+  webServer: external ? undefined : { command: "npm run build:next && npm run start -- -p 3100", url: "http://localhost:3100", reuseExistingServer: true, timeout: 300_000 },
 });

@@ -4,7 +4,7 @@ import { agreementQuotedTotal, agreementTotal } from "@/lib/calculations/quote";
 import { vendorConflicts } from "@/lib/calculations/conflicts";
 import { billPaid } from "@/lib/calculations/finance";
 import { mutate } from "@/stores/db";
-import { logAudit, nextNumber, notify } from "./core";
+import { authorize, logAudit, nextNumber, notify } from "./core";
 import { fail, ok, type Result } from "./events";
 import { generatePODoc, generateRequirementDoc } from "./documents";
 import type { DB } from "@/types";
@@ -92,6 +92,7 @@ function snapshot(a: VendorAssignment, byUserId: string, reason: string, status:
 
 /** Status progression for the procurement workflow. Confirming stores an immutable scope snapshot. */
 export function setAgreementStatus(id: string, status: AgreementStatus, reason = ""): Result {
+  const denied = authorize(status === "Approved" ? "quotes.approve" : "vendors.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === id);
@@ -200,6 +201,7 @@ export function recordBill(input: { assignmentId: string; vendorBillNo: string; 
 }
 
 export function setBillStatus(id: string, status: "Approved" | "Disputed" | "Cancelled" | "Pending") {
+  if (authorize("finance.write")) return;
   mutate((d) => {
     const b = d.bills.find((x) => x.id === id); if (!b) return;
     b.status = status;
@@ -208,6 +210,7 @@ export function setBillStatus(id: string, status: "Approved" | "Disputed" | "Can
 }
 
 export function payVendor(input: { assignmentId: string; billId?: string; amount: number; method: PayMethod; date: string; reference: string; note: string }): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = ""; let id = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === input.assignmentId);

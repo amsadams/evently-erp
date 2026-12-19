@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { produce, type Draft } from "immer";
 import type { DB } from "@/types";
 import { buildDemoDB } from "@/mock-data";
+import { extendSeed } from "@/mock-data/seed-extra";
 
 /**
  * Local demo "database". All UI reads go through hooks on this store and all writes go through
@@ -27,6 +28,7 @@ const DB_KEYS: (keyof DB)[] = [
   "settings", "roles", "users", "departments", "eventTypes", "clients", "communications", "leads", "events", "vendors", "catalogue",
   "assignments", "bills", "quotations", "salesOrders", "invoices", "payments", "expenses", "tasks", "inventory", "allocations",
   "movements", "notifications", "audit", "documents",
+  "credentials", "attendance", "incentiveRules", "incentives", "meetings", "priceLists", "venues", "guests", "runOfShow", "feedback", "dashboardLayouts",
 ];
 
 export const useDB = create<DBState>()(
@@ -34,7 +36,17 @@ export const useDB = create<DBState>()(
     () => ({ ...buildDemoDB(), currentUserId: "u2", hydrated: false as boolean }),
     {
       name: STORAGE_KEY,
-      version: 2,
+      version: 3,
+      // Older saves lack the v3 collections/settings: keep the saved data and fill the gaps from defaults.
+      migrate: (persisted) => persisted as DBState,
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<DBState>;
+        if (!p.settings) return current;
+        const merged = { ...current, ...p } as DBState;
+        for (const k of DB_KEYS) if (p[k] === undefined) (merged as unknown as Record<string, unknown>)[k] = undefined;
+        const upgraded = extendSeed(merged as unknown as DB);
+        return { ...current, ...(upgraded as unknown as DBState), currentUserId: p.currentUserId ?? current.currentUserId, hydrated: current.hydrated };
+      },
       storage: createJSONStorage(() => safeStorage),
       skipHydration: true,
       partialize: (s) => {

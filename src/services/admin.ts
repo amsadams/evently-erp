@@ -1,7 +1,7 @@
 import type { CompanySettings, DB, Department } from "@/types";
 import { uid } from "@/lib/utils";
 import { mutate, resetDemoData } from "@/stores/db";
-import { logAudit } from "./core";
+import { authorize, logAudit } from "./core";
 
 type Coll = "departments" | "users" | "roles" | "eventTypes" | "catalogue" | "clients" | "vendors" | "leads";
 
@@ -16,6 +16,7 @@ export function upsert<K extends Coll>(key: K, item: DB[K][number]) {
 }
 
 export function saveDepartment(dep: Partial<Department> & { name: string }) {
+  if (authorize("settings.manage")) return;
   mutate((d) => {
     if (dep.id) { const x = d.departments.find((y) => y.id === dep.id); if (x) Object.assign(x, dep); }
     else d.departments.push({ id: uid("dp"), color: "#64748b", active: true, order: d.departments.length, description: "", ...dep });
@@ -34,6 +35,7 @@ export function moveDepartment(id: string, dir: -1 | 1) {
 }
 
 export function updateSettings(patch: Partial<CompanySettings>) {
+  if (authorize("settings.manage")) return;
   mutate((d) => { Object.assign(d.settings, patch); logAudit(d, "Updated", "Settings", "company", "Company settings updated"); });
 }
 

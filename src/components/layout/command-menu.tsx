@@ -33,6 +33,9 @@ export function CommandMenu() {
     for (const e of db.events) all.push({ id: e.id, label: e.title, sub: `${e.ref} · ${e.status} · ${e.venue}`, href: `/events/${e.id}`, group: "Events", icon: <Briefcase className="h-4 w-4" /> });
     for (const c of db.clients) all.push({ id: c.id, label: c.name, sub: `${c.type} client · ${c.phone}`, href: `/clients/${c.id}`, group: "Clients", icon: <Users className="h-4 w-4" /> });
     for (const v of db.vendors) all.push({ id: v.id, label: v.name, sub: `Vendor · ${v.city}`, href: `/vendors/${v.id}`, group: "Vendors", icon: <Store className="h-4 w-4" /> });
+    for (const m of db.meetings ?? []) all.push({ id: m.id, label: m.title, sub: `Meeting · ${m.date} ${m.start} · ${m.status}`, href: "/meetings", group: "Meetings", icon: <CheckSquare className="h-4 w-4" /> });
+    for (const l of db.leads) all.push({ id: l.id, label: l.name, sub: `Lead · ${l.temperature ?? "Warm"} · ${l.stage}`, href: "/leads", group: "Leads", icon: <Users className="h-4 w-4" /> });
+    for (const v of db.venues ?? []) all.push({ id: v.id, label: v.name, sub: `Venue · ${v.city}`, href: "/masters/venues", group: "Venues", icon: <Store className="h-4 w-4" /> });
     for (const t of db.tasks) all.push({ id: t.id, label: t.title, sub: `Task · ${t.status}`, href: "/tasks", group: "Tasks", icon: <CheckSquare className="h-4 w-4" /> });
     for (const x of db.quotations) all.push({ id: x.id, label: x.ref, sub: `Quotation · ${x.title}`, href: `/quotations/${x.id}`, group: "Documents", icon: <FileSignature className="h-4 w-4" /> });
     for (const x of db.invoices) all.push({ id: x.id, label: x.ref, sub: `${x.type} · ${x.status}`, href: "/invoices", group: "Documents", icon: <Receipt className="h-4 w-4" /> });
@@ -53,14 +56,14 @@ export function CommandMenu() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => useUI.setState({ commandOpen: o })}>
       <Dialog.Portal>
-        <Dialog.Overlay className="animate-overlay fixed inset-0 z-[70] bg-ink/40" />
+        <Dialog.Overlay className="animate-overlay fixed inset-0 z-[70] bg-overlay" />
         <Dialog.Content className="animate-fade fixed left-1/2 top-[12vh] z-[70] w-[calc(100vw-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl" style={{ transform: "translateX(-50%)" }}>
           <Dialog.Title className="sr-only">Global search</Dialog.Title>
           <Dialog.Description className="sr-only">Search events, clients, vendors, tasks and document numbers</Dialog.Description>
           <div className="flex items-center gap-2 border-b border-line px-3">
             <Search className="h-4 w-4 text-muted" aria-hidden />
             <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setIdx(0); }} onKeyDown={onKeyDown} placeholder="Search events, clients, vendors, tasks, document numbers…" aria-label="Global search"
-              className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9aa1b4]" />
+              className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-placeholder" />
             <kbd className="hidden rounded border border-line px-1.5 py-0.5 text-[10px] text-muted sm:block">Esc</kbd>
           </div>
           <ul className="scroll-thin max-h-[52vh] overflow-y-auto p-1.5" role="listbox">

@@ -47,6 +47,7 @@ export default function ClientDetail() {
           <Button variant="outline" onClick={() => openEdit("client", id)}><Pencil className="h-4 w-4" />Edit</Button>
           <Button variant="outline" onClick={async () => { if (client.archived || await confirm({ title: "Archive client?", message: "The client stays on existing events and documents but is hidden from the default list.", confirmLabel: "Archive" })) { archiveClient(id, !client.archived); toast.success(client.archived ? "Client restored" : "Client archived"); } }}>
             {client.archived ? <><RotateCcw className="h-4 w-4" />Restore</> : <><Archive className="h-4 w-4" />Archive</>}</Button>
+          <Button variant="outline" onClick={() => router.push(`/meetings?new=1&client=${id}`)}>Schedule meeting</Button>
           <Button onClick={() => router.push(`/events/new?client=${id}`)}><Plus className="h-4 w-4" />New event</Button>
         </>} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -56,7 +57,7 @@ export default function ClientDetail() {
       <TabsRoot value={tab} onValueChange={setTab} tabs={[{ value: "overview", label: "Overview" }, { value: "events", label: "Events", count: events.length }, { value: "comms", label: "Communication", count: comms.length }, { value: "billing", label: "Quotes & invoices", count: quotes.length + invoices.length }, { value: "docs", label: "Documents", count: docs.length }]}>
         <TabPanel value="overview">
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2"><CardHeader title="Details" /><div className="p-4"><DefinitionList items={[["Phone", client.phone], ["Email", client.email], ["Address", client.address], ["GSTIN", client.gstin ?? ""], ["Client since", fmtDate(client.createdAt)]]} /></div></Card>
+            <Card className="lg:col-span-2"><CardHeader title="Details" /><div className="p-4"><DefinitionList items={[["Phone", client.phone], ["Email", client.email], ["Address", client.address], ["GSTIN", client.gstin ?? ""], ["Price list", db.priceLists.find((p) => p.id === client.priceListId)?.name ?? "Standard"], ["Client since", fmtDate(client.createdAt)]]} /></div></Card>
             <Card><CardHeader title="Contacts" />
               {client.contacts.length === 0 ? <EmptyState title="No additional contacts" /> : <ul className="divide-y divide-line">{client.contacts.map((c) => <li key={c.id} className="px-4 py-2.5 text-sm"><p className="font-medium">{c.name} <span className="text-xs font-normal text-muted">· {c.role}</span></p><p className="text-xs text-muted">{c.phone} · {c.email}</p></li>)}</ul>}
             </Card>

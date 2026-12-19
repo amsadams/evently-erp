@@ -23,6 +23,7 @@ import { usePreview } from "@/components/documents/doc-preview";
 import { VendorTab } from "./vendor-tab";
 import { FinanceTab } from "./finance-tab";
 import { EventInventoryTab } from "./inventory-tab";
+import { CrewCard, FeedbackCard, GuestsTab, RunOfShowTab } from "./extras-tabs";
 import { EVENT_STATUSES, type DB, type EventFunction } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -99,6 +100,7 @@ export function EventDetail() {
       <TabsRoot value={tab} onValueChange={setTab} tabs={[
         { value: "overview", label: "Overview" }, { value: "functions", label: "Functions & timeline", count: ev.functions.length }, { value: "departments", label: "Departments", count: ev.plans.length },
         { value: "vendors", label: "Vendors", count: assignments.length }, { value: "finance", label: "Quotes & finance" }, { value: "tasks", label: "Tasks", count: tasks.length },
+        { value: "guests", label: "Guests & RSVP", count: db.guests.filter((g) => g.eventId === id).length }, { value: "runofshow", label: "Run of show", count: db.runOfShow.filter((r) => r.eventId === id).length },
         { value: "inventory", label: "Stock & rentals" }, { value: "documents", label: "Documents", count: docs.length }, { value: "activity", label: "Activity", count: activity.length },
       ]}>
         <TabPanel value="overview">
@@ -139,6 +141,7 @@ export function EventDetail() {
                 <li key={m.id} className="flex items-center gap-3 px-4 py-2.5"><input type="checkbox" aria-label={`Complete ${m.title}`} className="h-4 w-4 accent-primary" checked={m.done} disabled={ro} onChange={() => toggleMilestone(id, m.id)} /><span className={cn("flex-1 text-sm", m.done && "text-muted line-through")}>{m.title}</span><span className={cn("text-xs", !m.done && m.date < todayISO() ? "font-medium text-danger" : "text-muted")}>{fmtDate(m.date, "dd MMM")}</span></li>
               ))}{ev.milestones.length === 0 && <EmptyState title="No milestones" />}</ul></Card>
           </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2"><CrewCard eventId={id} /><FeedbackCard eventId={id} /></div>
         </TabPanel>
 
         <TabPanel value="functions">
@@ -202,6 +205,8 @@ export function EventDetail() {
           </Card>
         </TabPanel>
 
+        <TabPanel value="guests"><GuestsTab eventId={id} /></TabPanel>
+        <TabPanel value="runofshow"><RunOfShowTab eventId={id} /></TabPanel>
         <TabPanel value="inventory"><EventInventoryTab eventId={id} /></TabPanel>
 
         <TabPanel value="documents">

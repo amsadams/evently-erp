@@ -7,7 +7,7 @@ import { availableFor, held } from "@/lib/calculations/inventory";
 import { allConflicts, stockConflicts } from "@/lib/calculations/conflicts";
 import { invoiceStatus, invoiceBalance, billPaid } from "@/lib/calculations/finance";
 import { mutate, useDB } from "@/stores/db";
-import { logAudit, nextNumber, notify } from "./core";
+import { authorize, logAudit, nextNumber, notify } from "./core";
 import { fail, ok, type Result } from "./events";
 
 /* ---------------- expenses ---------------- */
@@ -24,6 +24,7 @@ export function saveExpense(input: Partial<Expense> & Pick<Expense, "category" |
   return id;
 }
 export function setExpenseStatus(id: string, status: Expense["status"]) {
+  if (authorize("finance.write")) return;
   mutate((d) => {
     const e = d.expenses.find((x) => x.id === id); if (!e) return;
     e.status = status;
@@ -238,6 +239,15 @@ export function syncAlerts() {
       if (!ev || ["Cancelled", "Completed"].includes(ev.status)) continue;
       if ((a.status === "Sent" || a.status === "Awaiting Confirmation") && ev.startDate <= toISODate(addDays(new Date(), 30)))
         notify(d, { type: "vendor", severity: "warning", title: `Vendor confirmation pending: ${d.vendors.find((v) => v.id === a.vendorId)?.name}`, body: `${a.ref} for ${ev.ref} is still ${a.status}.`, link: `/events/${ev.id}?tab=vendors`, dedupeKey: `vpend:${a.id}` });
+    }
+    for (const m of d.meetings ?? []) {
+      if (m.status !== "Scheduled") continue;
+      if (m.date === today) notify(d, { type: "meeting", severity: "info", title: `Meeting today: ${m.title}`, body: `${m.start}–${m.end} · ${m.location}`, link: "/meetings", dedupeKey: `mt-today:${m.id}:${m.date}` });
+      else if (m.date < today) notify(d, { type: "meeting", severity: "warning", title: `Record the outcome: ${m.title}`, body: `Meeting on ${m.date} is still marked scheduled.`, link: "/meetings", dedupeKey: `mt-outcome:${m.id}` });
+    }
+    for (const l of d.leads) {
+      if (["Won", "Lost"].includes(l.stage) || !l.followUpAt || l.followUpAt > today) continue;
+      notify(d, { type: "task", severity: l.temperature === "Hot" ? "critical" : "warning", title: `Lead follow-up due: ${l.name}`, body: `${l.temperature ?? "Warm"} lead · owner ${d.users.find((u) => u.id === l.ownerId)?.name ?? "unassigned"}`, link: "/leads", dedupeKey: `lead-fu:${l.id}:${l.followUpAt}` });
     }
     for (const c of stockConflicts(db)) if (c.severity === "critical") notify(d, { type: "inventory", severity: "critical", title: "Inventory shortage", body: c.message, link: "/inventory", dedupeKey: `stock:${c.message}` });
     for (const i of d.inventory) {

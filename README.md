@@ -20,7 +20,7 @@ npm run dev          # http://localhost:3000 — service worker is OFF in dev
 Production build (enables the service worker / installability):
 
 ```bash
-npm run build
+npm run build:next   # plain Next.js build (npm run build = Cloudflare/OpenNext build)
 npm run start        # http://localhost:3000
 ```
 
@@ -39,7 +39,25 @@ Everything is reset-able: **Settings → Application & PWA → Reset demo data**
 
 ## What you can do (walk-through)
 
-Switch roles from the avatar menu (Administrator, Manager, Coordinator, Finance, Viewer) — modules, tabs and actions follow the role's permission codes.
+**Sign in** at `/login` with a demo account (all use the password `Evently@2026`): aarav@evently.demo (Administrator), priya@ (Manager), rohan@ / sneha@ (Coordinator), karan@ (Finance), meera@ (Viewer). Modules, tabs and actions follow each role's permission codes, and services re-check them.
+
+### Added in v2
+- **Staff logins & security** — email + password (PBKDF2-SHA256, 120k iterations), lockout after repeated failures, idle auto sign-out, forced change of temporary passwords, staff accounts (create / reset / unlock / deactivate) in *Settings → Staff & security*, service-level permission checks, security headers (CSP, frame-ancestors, permissions policy).
+- **Attendance** — GPS check-in/out with office geofences, off-site (venue) check-ins, late/half-day rules, manager regularisation (audited), monthly summary and register.
+- **Incentives** — rules by event type (fixed / % with cap and minimum), automatic credit to the lead owner when a booking is confirmed, approval and payment with maker-checker, leaderboard and register.
+- **Leads** — Hot / Warm / Cold, owner assignment, one-click *To client* and *Create event*.
+- **Meetings** — scheduling with staff double-booking warnings, quick filters and sorting, outcomes and minutes (saved to client history), follow-up tasks, WhatsApp / email invites and `.ics` calendar files.
+- **Price lists** — standard sales price, special (% off) and custom contract prices, assigned per client and switchable per quotation; every line shows its price source.
+- **Web quotation link** — clients view the proposal on any device, comment on lines and accept / request changes / decline. Their response returns as a secure link (verified token, version and expiry) that staff open at `/responses`.
+- **Post-event feedback link** — star ratings, NPS, testimonial consent; feedback register at `/feedback`.
+- **Document designer** — *Settings → Document designer*: colour, header style, font, table style, density, paper, visible sections, section order, title, footer, watermark, per document type, with live PDF preview.
+- **Themes & dark mode** — six colour themes (incl. Ivory & Maroon) × light / dark / system.
+- **Customisable dashboard** — show/hide, reorder and resize widgets per user.
+- **Masters, registers & ledgers** — venue master and a masters hub; 17 registers; client, vendor, rental-stock, event and cash/bank ledgers with running balances and PDF statements.
+- **Event extras** — guest list & RSVP (paste from Excel), run-of-show cue sheet PDF, crew roster.
+- **Calendar** — continuous multi-day bars, hour-grid week/day views, venue/coordinator timeline with clash highlighting, quick-add on a date, phone layout.
+- **Mobile** — top-bar search icon on phones, kanban with long-press drag and a *Move to* control on touch devices, no horizontal scroll on phones/tablets (tested).
+- **Reliability** — data upgrade from earlier versions, multi-tab sync, page error boundary, backup & restore (JSON).
 
 1. **Client → Event** — `Leads` (drag cards between stages) → *Create event from lead* → 4-step **event wizard** (templates load functions, departments, tasks, milestones; venue/coordinator clashes are flagged live).
 2. **Vendor agreement → payment** — `Events → Vendors → Assign vendor` → pick catalogue or custom items → record *vendor quote* and *agreed rate* separately → **Send** (generates a requirement/RFQ PDF) → **Confirm scope** (stores an immutable snapshot) → **Approve** → **Issue work order** (PO + PDF) → record delivery (partial/complete) → record vendor bill → approve → pay (advance or bill). Revising a confirmed agreement creates a new version.
@@ -106,11 +124,11 @@ Any Node host (Vercel, Render, Fly, a container) — `npm run build && npm start
 
 **Implemented & verified (unit + Playwright):** all modules above; schema-validated forms; role simulation; persistence across refresh; real PDFs (quotation, vendor requirement, work order, invoice/proforma/credit note, receipt, expense report, event summary, settlement); notifications with read states and deep links; installable PWA + offline fallback.
 
-**Simulated in the demo:** payments and bank feeds, vendor/client replies (the *Simulate business events* buttons), e-mail/WhatsApp sending ("Mark as sent" only records status), file attachments (file *names* only), push delivery, authentication (role chooser), numbering atomicity (a local counter).
+**Simulated in the demo:** payments and bank feeds, vendor/client replies (the *Simulate business events* buttons), e-mail/WhatsApp sending ("Mark as sent" only records status), file attachments (file *names* only), push delivery, numbering atomicity (a local counter).
 
 **Needs a backend before production:** authentication/MFA and server-side authorization with record scopes; PostgreSQL persistence and transactions for numbering, payments and document issuance; private file storage and signed URLs (vendor bills, logos, attachments); server-rendered/archived PDFs with checksums; background jobs for reminders and notification fan-out; Web Push sender; e-mail/WhatsApp providers; statutory tax-document rules reviewed by an accountant; audit log immutability.
 
-**Not built (by design / next):** dark theme (the blueprint specifies a light theme), React Native app (types, Zod schemas, calculations and service contracts are portable for it), multi-currency, per-field event-type form builder, recurring tasks.
+**Not built (next):** React Native app (types, Zod schemas, calculations and service contracts are portable for it), multi-currency, per-field event-type form builder, recurring tasks.
 
 ## Known limitations
 

@@ -35,11 +35,12 @@ export function QuickCreateHost() {
     const fields: FieldDef[] = [
       { name: "type", label: "Client type", type: "select", required: true, options: [{ value: "individual", label: "Individual" }, { value: "corporate", label: "Corporate" }] },
       { name: "name", label: "Name", required: true }, { name: "company", label: "Company (corporate)" }, { name: "phone", label: "Phone", type: "tel", required: true },
-      { name: "email", label: "Email", type: "email" }, { name: "gstin", label: "GSTIN (optional)" }, { name: "address", label: "Address", type: "textarea" }, { name: "preferences", label: "Preferences & requirements", type: "textarea" },
+      { name: "email", label: "Email", type: "email" }, { name: "gstin", label: "GSTIN (optional)" },
+      { name: "priceListId", label: "Price list", type: "select", options: db.priceLists.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name })), hint: "Used automatically on this client's quotations" }, { name: "address", label: "Address", type: "textarea" }, { name: "preferences", label: "Preferences & requirements", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={c ? "Edit client" : "New client"} schema={clientSchema} fields={fields} submitLabel={c ? "Save changes" : "Create client"}
-      defaultValues={{ type: c?.type ?? "individual", name: c?.name ?? "", company: c?.company ?? "", phone: c?.phone ?? "", email: c?.email ?? "", gstin: c?.gstin ?? "", address: c?.address ?? "", preferences: c?.preferences ?? "" }}
-      onSubmit={(v: any) => { const nid = saveClient({ ...v, id: c?.id }); toast.success(c ? "Client updated" : "Client created", v.name); if (!c && preset?.redirect) router.push(`/clients/${nid}`); }} />;
+      defaultValues={{ type: c?.type ?? "individual", name: c?.name ?? "", company: c?.company ?? "", phone: c?.phone ?? "", email: c?.email ?? "", gstin: c?.gstin ?? "", address: c?.address ?? "", preferences: c?.preferences ?? "", priceListId: c?.priceListId ?? "pl_std" }}
+      onSubmit={(v: any) => { const nid = saveClient({ ...v, priceListId: v.priceListId || undefined, id: c?.id }); toast.success(c ? "Client updated" : "Client created", v.name); if (!c && preset?.redirect) router.push(`/clients/${nid}`); }} />;
   }
   if (kind === "lead") {
     const l = db.leads.find((x) => x.id === id);
@@ -47,10 +48,13 @@ export function QuickCreateHost() {
       { name: "name", label: "Contact name", required: true }, { name: "phone", label: "Phone", type: "tel" }, { name: "email", label: "Email", type: "email" },
       { name: "source", label: "Lead source", type: "select", required: true, options: ["Referral", "Instagram", "Website", "Google Ads", "Wedding fair", "Walk-in", "Repeat client"].map((s) => ({ value: s, label: s })) },
       { name: "eventTypeId", label: "Event type", type: "select", required: true, options: opt(db.eventTypes) }, { name: "expectedDate", label: "Expected date", type: "date", required: true },
-      { name: "guests", label: "Guests", type: "number", min: 1 }, { name: "budget", label: "Budget", type: "money" }, { name: "followUpAt", label: "Follow-up on", type: "date" }, { name: "notes", label: "Requirements / notes", type: "textarea" },
+      { name: "guests", label: "Guests", type: "number", min: 1 }, { name: "budget", label: "Budget", type: "money" },
+      { name: "temperature", label: "Temperature", type: "select", required: true, options: [{ value: "Hot", label: "🔥 Hot – ready to book" }, { value: "Warm", label: "Warm – interested" }, { value: "Cold", label: "Cold – early / unresponsive" }] },
+      { name: "ownerId", label: "Lead owner (earns the incentive)", type: "select", required: true, options: opt(db.users.filter((u) => u.active)) },
+      { name: "followUpAt", label: "Follow-up on", type: "date" }, { name: "notes", label: "Requirements / notes", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={l ? "Edit lead" : "Capture lead"} schema={leadSchema} fields={fields} submitLabel={l ? "Save" : "Add lead"}
-      defaultValues={{ name: l?.name ?? "", phone: l?.phone ?? "", email: l?.email ?? "", source: l?.source ?? "Referral", eventTypeId: l?.eventTypeId ?? db.eventTypes[0]?.id, expectedDate: l?.expectedDate ?? toISODate(addDays(new Date(), 60)), guests: l?.guests ?? 100, budget: l?.budget ?? 0, followUpAt: l?.followUpAt ?? "", notes: l?.notes ?? "" }}
+      defaultValues={{ name: l?.name ?? "", phone: l?.phone ?? "", email: l?.email ?? "", source: l?.source ?? "Referral", eventTypeId: l?.eventTypeId ?? db.eventTypes[0]?.id, expectedDate: l?.expectedDate ?? toISODate(addDays(new Date(), 60)), guests: l?.guests ?? 100, budget: l?.budget ?? 0, followUpAt: l?.followUpAt ?? "", notes: l?.notes ?? "", temperature: l?.temperature ?? "Warm", ownerId: l?.ownerId ?? user.id }}
       onSubmit={(v: any) => { saveLead({ ...v, id: l?.id, followUpAt: v.followUpAt || undefined }); toast.success(l ? "Lead updated" : "Lead captured", v.name); }} />;
   }
   if (kind === "task") {
@@ -66,7 +70,7 @@ export function QuickCreateHost() {
       { name: "description", label: "Description", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={t ? "Edit task" : "New task"} schema={taskSchema} fields={fields} size="lg" submitLabel={t ? "Save task" : "Create task"}
-      defaultValues={{ title: t?.title ?? "", kind: t?.kind ?? "task", priority: t?.priority ?? "Medium", status: t?.status ?? "To Do", assigneeId: t?.assigneeId ?? user.id, eventId: t?.eventId ?? (preset?.eventId as string) ?? "", departmentId: t?.departmentId ?? "", start: t?.start ?? "", due: t?.due ?? "", reminderDays: t?.reminderDays ?? 1, description: t?.description ?? "" }}
+      defaultValues={{ title: t?.title ?? "", kind: t?.kind ?? "task", priority: t?.priority ?? "Medium", status: t?.status ?? "To Do", assigneeId: t?.assigneeId ?? user.id, eventId: t?.eventId ?? (preset?.eventId as string) ?? "", departmentId: t?.departmentId ?? "", start: t?.start ?? "", due: t?.due ?? (preset?.due as string) ?? "", reminderDays: t?.reminderDays ?? 1, description: t?.description ?? "" }}
       onSubmit={(v: any) => { saveTask({ ...v, id: t?.id, eventId: v.eventId || undefined, departmentId: v.departmentId || undefined, start: v.start || undefined, due: v.due || undefined }); toast.success(t ? "Task updated" : "Task created", v.title); }} />;
   }
   if (kind === "expense") {
