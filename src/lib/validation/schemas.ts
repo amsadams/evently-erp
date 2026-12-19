@@ -14,6 +14,7 @@ export const clientSchema = z.object({
   address: z.string().optional(),
   gstin: z.string().optional(),
   preferences: z.string().optional(),
+  priceListId: z.string().optional(),
 });
 
 export const leadSchema = z.object({
@@ -27,6 +28,8 @@ export const leadSchema = z.object({
   guests: z.number().int().min(1, "At least 1 guest"),
   followUpAt: z.string().optional(),
   notes: z.string().optional(),
+  temperature: z.enum(["Hot", "Warm", "Cold"]),
+  ownerId: z.string().min(1, "Assign an owner"),
 });
 
 export const taskSchema = z.object({

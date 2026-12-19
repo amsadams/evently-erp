@@ -1,9 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { ready, signIn } from "./helpers";
 
-async function ready(page: Page, url: string) {
-  await page.goto(url);
-  await page.waitForSelector("h1");
-}
+test.beforeEach(async ({ page }) => signIn(page));
 
 test("client → event wizard → persisted across reload", async ({ page }) => {
   await ready(page, "/clients");
@@ -151,16 +149,6 @@ test("inventory refuses to double-book stock", async ({ page }) => {
   await dlg.getByLabel("Reserve now").fill("900");
   await expect(dlg.getByText(/would double-book/)).toBeVisible();
   await expect(dlg.getByRole("button", { name: /^Reserve/ })).toBeDisabled();
-});
-
-test("role switch hides finance for coordinators", async ({ page }) => {
-  await ready(page, "/dashboard");
-  await expect(page.getByRole("link", { name: "Finance" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Profile and role switcher" }).click();
-  await page.getByRole("menuitem", { name: /Act as Rohan Kapoor/ }).click();
-  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Finance" })).toHaveCount(0);
-  await page.goto("/finance");
-  await expect(page.getByText("You don't have access to this module")).toBeVisible();
 });
 
 test("global search finds records and navigates", async ({ page }) => {

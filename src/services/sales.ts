@@ -11,6 +11,8 @@ import { logAudit, nextNumber, notify } from "./core";
 import { fail, ok, type Result } from "./events";
 import { generateInvoiceDoc, generateQuotationDoc, generateReceiptDoc } from "./documents";
 import { COMMITTED_STATUSES } from "@/lib/calculations/finance";
+import { accrueIncentiveInDraft } from "./crm2";
+import { authorize } from "./core";
 
 /* ---------------- quotations ---------------- */
 export function createQuotation(eventId: string): string {
@@ -29,7 +31,7 @@ export function createQuotation(eventId: string): string {
 
 const LOCKED: QuoteStatus[] = ["Sent", "Approved", "Rejected", "Expired", "Converted"];
 
-export function saveQuotation(id: string, patch: { body?: QuoteBody; title?: string; validUntil?: string }): Result {
+export function saveQuotation(id: string, patch: { body?: QuoteBody; title?: string; validUntil?: string; priceListId?: string }): Result {
   let err = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id);
@@ -38,6 +40,7 @@ export function saveQuotation(id: string, patch: { body?: QuoteBody; title?: str
     if (patch.body) { q.body = patch.body; q.reviewApproved = false; if (q.status === "Internal Review") q.status = "Draft"; }
     if (patch.title !== undefined) q.title = patch.title;
     if (patch.validUntil) q.validUntil = patch.validUntil;
+    if (patch.priceListId) q.priceListId = patch.priceListId;
   });
   return err ? fail(err) : ok(undefined);
 }
@@ -79,6 +82,7 @@ export function setQuoteStatus(id: string, status: QuoteStatus): Result {
 }
 
 export function approveQuoteInternally(id: string) {
+  if (authorize("quotes.approve")) return;
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id); if (!q) return;
     q.reviewApproved = true;
@@ -111,6 +115,7 @@ export const DEFAULT_MILESTONES = [
 
 /** Workflow 3: accepted quotation → booking / sales order snapshot, event confirmed. */
 export function convertToBooking(quoteId: string, milestones: { name: string; pct: number; dueDate: string }[]): Result<string> {
+  const denied = authorize("quotes.write"); if (denied) return fail(denied);
   let err = ""; let soId = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === quoteId);
@@ -137,6 +142,7 @@ export function convertToBooking(quoteId: string, milestones: { name: string; pc
       }
       logAudit(d, "Confirmed", "Event", ev.id, `Event ${ev.ref} confirmed via sales order`, ev.id);
     }
+    accrueIncentiveInDraft(d, q.eventId);
     logAudit(d, "Converted", "Quotation", quoteId, `Quotation ${q.ref} converted to sales order`, q.eventId);
     notify(d, { type: "event", severity: "success", title: "Booking confirmed", body: `${ev?.ref}: sales order created with ${ms.length} payment milestones.`, link: `/events/${q.eventId}?tab=finance`, dedupeKey: `book:${soId}` });
   });
@@ -149,6 +155,7 @@ export interface NewInvoiceInput {
   dueDate: string; note: string; issue: boolean; refInvoiceId?: string;
 }
 export function createInvoice(input: NewInvoiceInput): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = ""; let id = "";
   mutate((d) => {
     if (!input.lines.length || input.lines.every((l) => l.amount <= 0)) { err = "Add at least one line with an amount."; return; }
@@ -187,6 +194,7 @@ export function issueInvoice(id: string) {
 }
 
 export function voidInvoice(id: string, reason: string): Result {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const i = d.invoices.find((x) => x.id === id); if (!i) { err = "Not found"; return; }
@@ -212,6 +220,7 @@ export function issueCreditNote(invoiceId: string, amount: number, reason: strin
 }
 
 export function recordClientPayment(input: { invoiceId?: string; eventId: string; clientId: string; amount: number; method: PayMethod; date: string; reference: string; note: string }): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = ""; let id = "";
   mutate((d) => {
     if (input.amount <= 0) { err = "Enter an amount greater than zero."; return; }
@@ -231,6 +240,7 @@ export function recordClientPayment(input: { invoiceId?: string; eventId: string
 }
 
 export function recordRefund(input: { eventId: string; clientId: string; amount: number; method: PayMethod; reference: string; note: string }): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = ""; let id = "";
   mutate((d) => {
     const received = d.payments.filter((p) => p.eventId === input.eventId && p.category === "client").reduce((s, p) => s + p.amount, 0);

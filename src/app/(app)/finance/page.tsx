@@ -122,8 +122,8 @@ export default function FinancePage() {
             filters={[{ key: "st", label: "Status", options: ["Pending", "Approved", "Paid", "Rejected"], get: (x) => x.status }, { key: "pc", label: "Petty cash", options: ["Yes", "No"], get: (x) => (x.pettyCash ? "Yes" : "No") }, { key: "m", label: "Method", options: db.settings.paymentMethods, get: (x) => x.method }]} />
         </TabPanel>
         <TabPanel value="cash">
-          <Card><CardHeader title="Cash flow by month" description="Cash movements only: client receipts and refunds, vendor payments, paid expenses" /><div className="p-4"><MoneyAreaChart data={cash} series={[{ key: "In", label: "Cash in", color: "#16835D" }, { key: "Out", label: "Cash out", color: "#C4364F" }]} xKey="month" /></div></Card>
-          <Card className="mt-4"><CardHeader title="Event cash position" /><div className="p-4"><MoneyBarChart data={rows.filter((r) => r.f.received || r.f.vendorPaid).map((r) => ({ name: r.e.ref.slice(-4), Received: r.f.received, Paid: r.f.vendorPaid + r.f.expensesPaid }))} series={[{ key: "Received", label: "Received", color: "#16835D" }, { key: "Paid", label: "Paid out", color: "#C4364F" }]} /></div></Card>
+          <Card><CardHeader title="Cash flow by month" description="Cash movements only: client receipts and refunds, vendor payments, paid expenses" /><div className="p-4"><MoneyAreaChart data={cash} series={[{ key: "In", label: "Cash in", color: "var(--success)" }, { key: "Out", label: "Cash out", color: "var(--danger)" }]} xKey="month" /></div></Card>
+          <Card className="mt-4"><CardHeader title="Event cash position" /><div className="p-4"><MoneyBarChart data={rows.filter((r) => r.f.received || r.f.vendorPaid).map((r) => ({ name: r.e.ref.slice(-4), Received: r.f.received, Paid: r.f.vendorPaid + r.f.expensesPaid }))} series={[{ key: "Received", label: "Received", color: "var(--success)" }, { key: "Paid", label: "Paid out", color: "var(--danger)" }]} /></div></Card>
         </TabPanel>
       </TabsRoot>
       {!w && <Alert tone="info" className="mt-4">Your role has read-only finance access.</Alert>}

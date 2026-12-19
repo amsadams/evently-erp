@@ -12,6 +12,6 @@ export function vendorStats(db: DB, v: Vendor) {
 }
 
 export function Stars({ value }: { value: number }) {
-  return <span className="inline-flex items-center gap-0.5 text-[#d98a1f]" aria-label={`Rating ${value.toFixed(1)} of 5`}><Star className="h-3.5 w-3.5 fill-current" /><span className="text-xs font-medium text-ink">{value ? value.toFixed(1) : "—"}</span></span>;
+  return <span className="inline-flex items-center gap-0.5 text-amber" aria-label={`Rating ${value.toFixed(1)} of 5`}><Star className="h-3.5 w-3.5 fill-current" /><span className="text-xs font-medium text-ink">{value ? value.toFixed(1) : "—"}</span></span>;
 }
 

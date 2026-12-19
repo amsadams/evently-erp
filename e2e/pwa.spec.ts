@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
+
+test.beforeEach(async ({ page }) => signIn(page));
 
 test("manifest is installable", async ({ page }) => {
   const res = await page.request.get("/manifest.webmanifest");

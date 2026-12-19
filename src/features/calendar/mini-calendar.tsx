@@ -24,7 +24,7 @@ export function MiniCalendar({ events }: { events: EventRecord[] }) {
         {days.map((d) => {
           const iso = toISODate(d); const evs = on(iso);
           const cell = (
-            <span className={cn("relative flex h-8 flex-col items-center justify-center rounded-md text-xs", !isSameMonth(d, cursor) && "text-[#c3c8d6]", iso === today && "bg-primary font-semibold text-white", evs.length && iso !== today && "bg-primary-soft font-medium text-primary")}>
+            <span className={cn("relative flex h-8 flex-col items-center justify-center rounded-md text-xs", !isSameMonth(d, cursor) && "text-placeholder", iso === today && "bg-primary font-semibold text-primary-fg", evs.length && iso !== today && "bg-primary-soft font-medium text-primary")}>
               {format(d, "d")}
               {evs.length > 0 && iso !== today && <span className="absolute bottom-0.5 h-1 w-1 rounded-full bg-primary" />}
             </span>

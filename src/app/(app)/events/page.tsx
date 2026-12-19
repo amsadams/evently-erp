@@ -19,7 +19,7 @@ import { EVENT_STATUSES, type DB, type EventRecord } from "@/types";
 import { Card } from "@/components/ui/primitives";
 import Link from "next/link";
 
-const STATUS_DOT: Record<string, string> = { Enquiry: "bg-info", Planning: "bg-primary", Confirmed: "bg-success", "In Progress": "bg-warning", Completed: "bg-muted", Cancelled: "bg-danger", "On Hold": "bg-[#d98a1f]" };
+const STATUS_DOT: Record<string, string> = { Enquiry: "bg-info", Planning: "bg-primary", Confirmed: "bg-success", "In Progress": "bg-warning", Completed: "bg-muted", Cancelled: "bg-danger", "On Hold": "bg-amber" };
 
 export default function EventsPage() {
   const db = useDB() as unknown as DB;

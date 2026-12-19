@@ -17,14 +17,17 @@ import { DataTable } from "@/components/tables/data-table";
 import { TabPanel, TabsRoot, confirm, toast } from "@/components/ui/overlays";
 import { Alert, Badge, Button, Card, CardHeader, DefinitionList, Field, Input, MoneyInput, NumberInput, Select, Textarea } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/forms/form-dialog";
-import { EVENT_STATUSES, type DB, type NotificationType, type PermissionCode, type User } from "@/types";
+import { EVENT_STATUSES, type DB, type NotificationType, type PermissionCode } from "@/types";
 import { money } from "@/lib/formatting";
+import { DocumentsTab } from "./documents-tab";
+import { AppearanceTab, DataTab, PricingTab, StaffSecurityTab } from "./settings-extra";
 
 const PERMS: { code: PermissionCode; label: string }[] = [
   { code: "events.read", label: "View events" }, { code: "events.write", label: "Manage events" }, { code: "clients.read", label: "View clients" }, { code: "clients.write", label: "Manage clients" },
   { code: "vendors.read", label: "View vendors" }, { code: "vendors.write", label: "Manage vendors" }, { code: "quotes.read", label: "View quotations" }, { code: "quotes.write", label: "Edit quotations" },
   { code: "quotes.approve", label: "Approve quotes/agreements" }, { code: "finance.read", label: "View finance" }, { code: "finance.write", label: "Record payments/invoices" }, { code: "tasks.write", label: "Manage tasks" },
   { code: "inventory.write", label: "Manage inventory" }, { code: "reports.read", label: "View reports" }, { code: "settings.manage", label: "Manage settings" }, { code: "audit.read", label: "View audit log" },
+  { code: "staff.manage", label: "Manage staff accounts" }, { code: "attendance.manage", label: "Manage attendance" }, { code: "incentives.manage", label: "Approve & pay incentives" },
 ];
 
 export function SettingsView() {
@@ -41,11 +44,16 @@ export function SettingsView() {
       <PageHeader title="Settings & administration" description="Company profile, users and roles, catalogues, numbering, tax, workflow, notifications, audit log and PWA tools." />
       {!admin && <Alert tone="warning" className="mb-4">Your role can view but not change configuration. Switch to Administrator from the profile menu to edit.</Alert>}
       <TabsRoot value={tab} onValueChange={setTab} tabs={[
-        { value: "company", label: "Company" }, { value: "users", label: "Users & roles" }, { value: "catalogue", label: "Catalogues" }, { value: "numbering", label: "Numbering & tax" },
-        { value: "workflow", label: "Workflow" }, { value: "notifications", label: "Notifications" }, ...(audit ? [{ value: "audit", label: "Audit log" }] : []), { value: "app", label: "Application & PWA" },
+        { value: "company", label: "Company" }, { value: "appearance", label: "Appearance" }, { value: "staff", label: "Staff & security" }, { value: "users", label: "Roles & permissions" }, { value: "documents", label: "Document designer" }, { value: "pricing", label: "Price lists" }, { value: "catalogue", label: "Catalogues" }, { value: "numbering", label: "Numbering & tax" },
+        { value: "workflow", label: "Workflow" }, { value: "notifications", label: "Notifications" }, ...(audit ? [{ value: "audit", label: "Audit log" }] : []), { value: "data", label: "Data & links" }, { value: "app", label: "Application & PWA" },
       ]}>
         <TabPanel value="company"><CompanyTab admin={admin} /></TabPanel>
+        <TabPanel value="appearance"><AppearanceTab /></TabPanel>
+        <TabPanel value="staff"><StaffSecurityTab admin={admin} staffAdmin={can("staff.manage")} /></TabPanel>
         <TabPanel value="users"><UsersTab admin={admin} /></TabPanel>
+        <TabPanel value="documents"><DocumentsTab admin={admin} /></TabPanel>
+        <TabPanel value="pricing"><PricingTab admin={admin} /></TabPanel>
+        <TabPanel value="data"><DataTab admin={admin} /></TabPanel>
         <TabPanel value="catalogue"><CatalogueTab admin={admin} /></TabPanel>
         <TabPanel value="numbering"><NumberingTab admin={admin} /></TabPanel>
         <TabPanel value="workflow"><WorkflowTab admin={admin} /></TabPanel>
@@ -96,30 +104,17 @@ function CompanyTab({ admin }: { admin: boolean }) {
 
 function UsersTab({ admin }: { admin: boolean }) {
   const db = useDB() as unknown as DB;
-  const [dlg, setDlg] = React.useState<{ user?: User } | null>(null);
   const [roleId, setRoleId] = React.useState(db.roles[0].id);
   const role = db.roles.find((r) => r.id === roleId)!;
   const toggle = (c: PermissionCode) => setRolePermissions(role.id, role.permissions.includes(c) ? role.permissions.filter((x) => x !== c) : [...role.permissions, c]);
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Users & staff" action={admin && <Button size="sm" onClick={() => setDlg({})}><Plus className="h-3.5 w-3.5" />Add user</Button>} />
-        <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm"><thead className="bg-canvas text-xs text-muted"><tr>{["Name", "Role", "Department", "Phone", "Status", ""].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-line">{db.users.map((u) => (
-            <tr key={u.id}><td className="px-3 py-2"><p className="font-medium">{u.name}</p><p className="text-xs text-muted">{u.email}</p></td><td className="px-3 py-2">{db.roles.find((r) => r.id === u.roleId)?.name}</td><td className="px-3 py-2">{db.departments.find((d) => d.id === u.departmentId)?.name}</td><td className="px-3 py-2">{u.phone}</td>
-              <td className="px-3 py-2"><Badge tone={u.active ? "success" : "neutral"}>{u.active ? "Active" : "Deactivated"}</Badge></td>
-              <td className="px-3 py-2 text-right">{admin && <><Button size="sm" variant="ghost" onClick={() => setDlg({ user: u })}>Edit</Button><Button size="sm" variant="ghost" onClick={() => { upsert("users", { ...u, active: !u.active }); toast.info(u.active ? "User deactivated" : "User activated"); }}>{u.active ? "Deactivate" : "Activate"}</Button></>}</td></tr>))}</tbody></table></div>
-      </Card>
-      <Card>
-        <CardHeader title="Roles & permissions" description="UI visibility only in this demo. Real authorization (action + record scope) must be enforced server-side." action={<Select aria-label="Role" className="w-auto" value={roleId} onChange={(e) => setRoleId(e.target.value)}>{db.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>} />
+        <CardHeader title="Roles & permissions" description="Controls which modules and actions each role sees. Services re-check permissions on every action." action={<Select aria-label="Role" className="w-auto" value={roleId} onChange={(e) => setRoleId(e.target.value)}>{db.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>} />
         <div className="p-4"><p className="mb-3 text-sm text-muted">{role.description}</p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{PERMS.map((p) => <label key={p.code} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><input type="checkbox" className="accent-primary" disabled={!admin || role.id === "r_admin"} checked={role.permissions.includes(p.code)} onChange={() => toggle(p.code)} /><span>{p.label}<span className="block font-mono text-[10px] text-muted">{p.code}</span></span></label>)}</div>
           {role.id === "r_admin" && <p className="mt-2 text-xs text-muted">The administrator role is locked to prevent lock-out.</p>}</div>
       </Card>
-      <FormDialog open={!!dlg} onOpenChange={(o) => !o && setDlg(null)} size="sm" title={dlg?.user ? "Edit user" : "Add user"} schema={z.object({ name: z.string().min(2, "Name is required"), email: z.string().email("Enter a valid email"), phone: z.string().optional(), roleId: z.string().min(1), departmentId: z.string().min(1) })}
-        fields={[{ name: "name", label: "Full name", required: true, span: 2 }, { name: "email", label: "Email", type: "email", required: true }, { name: "phone", label: "Phone" }, { name: "roleId", label: "Role", type: "select", required: true, options: db.roles.map((r) => ({ value: r.id, label: r.name })) }, { name: "departmentId", label: "Department", type: "select", required: true, options: db.departments.map((d) => ({ value: d.id, label: d.name })) }]}
-        defaultValues={{ name: dlg?.user?.name ?? "", email: dlg?.user?.email ?? "", phone: dlg?.user?.phone ?? "", roleId: dlg?.user?.roleId ?? "r_coord", departmentId: dlg?.user?.departmentId ?? "dp1" }}
-        onSubmit={(v: any) => { upsert("users", { id: dlg?.user?.id ?? uid("u"), active: dlg?.user?.active ?? true, phone: "", ...v }); toast.success(dlg?.user ? "User updated" : "User added", "Invitation emails need the backend."); }} />
     </div>
   );
 }
@@ -214,7 +209,7 @@ function WorkflowTab({ admin }: { admin: boolean }) {
 
 function NotifTab({ admin }: { admin: boolean }) {
   const s = useDB((x) => x.settings);
-  const label: Record<NotificationType, string> = { event: "Upcoming events & status changes", task: "Task deadlines & completion", quotation: "Quotation approvals & expiry", vendor: "Vendor confirmations & bills", payment: "Payment due dates & overdue", inventory: "Inventory shortages & reorder", conflict: "Scheduling & venue conflicts", document: "Document revisions", assignment: "Assignment changes", system: "System messages" };
+  const label: Record<NotificationType, string> = { event: "Upcoming events & status changes", task: "Task deadlines & completion", quotation: "Quotation approvals & expiry", vendor: "Vendor confirmations & bills", payment: "Payment due dates & overdue", inventory: "Inventory shortages & reorder", conflict: "Scheduling & venue conflicts", document: "Document revisions", assignment: "Assignment changes", system: "System messages", meeting: "Meeting reminders", attendance: "Attendance exceptions", feedback: "Client feedback received" };
   return (
     <Card>
       <CardHeader title="Notification preferences" description="Disabled types are no longer generated by the alert engine." />
@@ -252,7 +247,7 @@ function AppTab({ admin }: { admin: boolean }) {
       </Card>
       <Card>
         <CardHeader title="Theme" />
-        <div className="p-4 text-sm text-muted">Light theme is the default for this release (per the product blueprint). Dark mode is not implemented yet.</div>
+        <div className="p-4 text-sm text-muted">Light, dark and six colour themes are available in <a className="font-medium text-primary" href="/settings?tab=appearance">Appearance</a>.</div>
       </Card>
       <Card className="lg:col-span-2">
         <CardHeader title="PWA status" description="Installability, offline behaviour and notifications" />

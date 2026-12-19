@@ -5,7 +5,7 @@
  *  - Navigations: network-first, fall back to the offline page. HTML shells are NOT cached, so authenticated/private pages are never served stale.
  *  - Never cache API responses or anything non-GET (the demo keeps its data in the browser, a real backend's responses must stay uncached).
  */
-const VERSION = "evently-v3";
+const VERSION = "evently-v4";
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE = ["/offline", "/icons/icon-192.png", "/icons/icon-512.png"];
 

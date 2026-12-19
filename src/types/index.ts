@@ -17,7 +17,8 @@ export type PermissionCode =
   | "quotes.read" | "quotes.write" | "quotes.approve"
   | "finance.read" | "finance.write"
   | "tasks.write" | "inventory.write"
-  | "reports.read" | "settings.manage" | "audit.read";
+  | "reports.read" | "settings.manage" | "audit.read"
+  | "staff.manage" | "attendance.manage" | "incentives.manage";
 
 export interface Role {
   id: ID;
@@ -34,6 +35,8 @@ export interface User {
   roleId: ID;
   departmentId: ID;
   active: boolean;
+  designation?: string;
+  joinedOn?: ISODate;
 }
 
 export interface Department {
@@ -60,6 +63,7 @@ export interface Client {
   contacts: Contact[];
   preferences: string;
   tags: string[];
+  priceListId?: ID;
   archived: boolean;
   createdAt: ISODateTime;
 }
@@ -76,7 +80,10 @@ export interface Lead {
   id: ID; name: string; phone: string; email: string; source: string; eventTypeId: ID;
   expectedDate: ISODate; budget: Money; guests: number; stage: LeadStage;
   followUpAt?: ISODate; notes: string; clientId?: ID; eventId?: ID; createdAt: ISODateTime;
+  temperature?: LeadTemperature; ownerId?: ID; lostReason?: string; convertedAt?: ISODateTime;
 }
+export type LeadTemperature = "Hot" | "Warm" | "Cold";
+export const LEAD_TEMPERATURES: LeadTemperature[] = ["Hot", "Warm", "Cold"];
 
 /* ---------- Events ---------- */
 export type EventStatus = "Enquiry" | "Planning" | "Confirmed" | "In Progress" | "Completed" | "Cancelled" | "On Hold";
@@ -99,7 +106,9 @@ export interface EventRecord {
   startTime: string; endTime: string; guests: number; budget: Money; description: string;
   logistics: string; functions: EventFunction[]; milestones: Milestone[]; plans: DepartmentPlan[];
   createdAt: ISODateTime; closure?: { closedAt: ISODateTime; byUserId: ID; note: string };
+  venueId?: ID; crew?: CrewAssignment[];
 }
+export interface CrewAssignment { userId: ID; role: string; callTime: string; notes: string }
 
 /* ---------- Catalogue & vendors ---------- */
 export interface Unit { id: ID; name: string; short: string }
@@ -158,7 +167,9 @@ export type TaxMode = "exclusive" | "inclusive" | "none";
 export interface QuoteLine {
   id: ID; departmentId: ID; catalogueItemId?: ID; name: string; description: string; qty: number; unit: string;
   rate: Money; discountPct: number; taxRate: number;
+  priceSource?: PriceSource; listRate?: Money;
 }
+export type PriceSource = "standard" | "special" | "custom" | "manual";
 export interface QuoteCharge { id: ID; label: string; amount: Money; taxRate: number }
 export interface QuoteBody {
   lines: QuoteLine[]; charges: QuoteCharge[]; taxMode: TaxMode; advancePct: number; terms: string; paymentTerms: string; notes: string;
@@ -168,6 +179,12 @@ export interface Quotation {
   id: ID; ref: string; eventId: ID; clientId: ID; title: string; status: QuoteStatus; version: number; validUntil: ISODate;
   body: QuoteBody; versions: QuoteVersion[]; reviewApproved: boolean; sentAt?: ISODateTime; decidedAt?: ISODateTime;
   convertedTo?: { kind: "booking"; salesOrderId: ID } | { kind: "invoice"; invoiceId: ID }; createdAt: ISODateTime; createdBy: ID;
+  priceListId?: ID; share?: ShareLink; clientResponse?: QuoteClientResponse;
+}
+export interface ShareLink { token: string; version: number; createdAt: ISODateTime; expiresAt: ISODateTime; revoked?: boolean }
+export interface QuoteClientResponse {
+  decision: "Accepted" | "Rejected" | "Changes requested"; name: string; remarks: string; lineRemarks: { lineId: ID; remark: string }[];
+  at: ISODateTime; via: "link" | "imported"; version: number;
 }
 
 export interface Milestone2 { id: ID; name: string; pct: number; amount: Money; dueDate: ISODate; invoiceId?: ID }
@@ -226,7 +243,7 @@ export interface StockMovement { id: ID; itemId: ID; eventId?: ID; type: Movemen
 /* ---------- System ---------- */
 export type Severity = "info" | "success" | "warning" | "critical";
 export type NotificationType =
-  | "event" | "task" | "quotation" | "vendor" | "payment" | "inventory" | "conflict" | "document" | "assignment" | "system";
+  | "event" | "task" | "quotation" | "vendor" | "payment" | "inventory" | "conflict" | "document" | "assignment" | "system" | "meeting" | "attendance" | "feedback";
 export interface AppNotification {
   id: ID; type: NotificationType; severity: Severity; title: string; body: string; link?: string; at: ISODateTime; read: boolean; dedupeKey?: string;
 }
@@ -234,10 +251,10 @@ export interface AuditEntry { id: ID; at: ISODateTime; userId: ID; action: strin
 
 export type DocKind =
   | "Client Quotation" | "Vendor Requirement" | "Purchase / Work Order" | "Client Invoice" | "Payment Receipt"
-  | "Expense Report" | "Event Summary" | "Settlement Statement" | "Credit Note";
+  | "Expense Report" | "Event Summary" | "Settlement Statement" | "Credit Note" | "Ledger Statement" | "Run of Show";
 
 export interface DocSnapshot {
-  title: string; docLabel: string; ref: string; version: number; date: string; status: string;
+  kind?: DocKind; title: string; docLabel: string; ref: string; version: number; date: string; status: string;
   parties: { label: string; lines: string[] }[]; meta: [string, string][];
   tables: { heading?: string; columns: string[]; rows: string[][]; align?: ("left" | "right")[] }[];
   totals: [string, string, boolean?][]; notes: { heading: string; text: string }[]; signatures: string[]; disclaimer?: string;
@@ -256,6 +273,10 @@ export interface CompanySettings {
   taxRates: TaxRate[]; numbering: NumberingRule[];
   statusFlow: Record<EventStatus, EventStatus[]>;
   notificationPrefs: Record<NotificationType, boolean>;
+  docTemplates: DocTemplates;
+  attendance: AttendanceSettings;
+  security: SecuritySettings;
+  sharing: { quoteValidityDays: number; feedbackValidityDays: number; publicBaseUrl: string };
 }
 
 /** Plain data shape of the whole ERP database (what the repository persists). */
@@ -266,4 +287,63 @@ export interface DB {
   salesOrders: SalesOrder[]; invoices: Invoice[]; payments: Payment[]; expenses: Expense[]; tasks: Task[];
   inventory: InventoryItem[]; allocations: StockAllocation[]; movements: StockMovement[];
   notifications: AppNotification[]; audit: AuditEntry[]; documents: DocumentRecord[];
+  credentials: Credential[]; attendance: AttendanceRecord[]; incentiveRules: IncentiveRule[]; incentives: IncentiveEntry[];
+  meetings: Meeting[]; priceLists: PriceList[]; venues: Venue[]; guests: Guest[]; runOfShow: RunItem[]; feedback: EventFeedback[];
+  dashboardLayouts: Record<ID, DashboardWidgetPref[]>;
 }
+
+/* ---------- Document designer ---------- */
+export type DocHeaderStyle = "band" | "classic" | "minimal" | "centered";
+export type DocSection = "parties" | "meta" | "items" | "totals" | "notes" | "signatures";
+export interface DocTemplate {
+  accent: string; headerStyle: DocHeaderStyle; font: "helvetica" | "times" | "courier"; tableStyle: "striped" | "grid" | "plain";
+  density: "compact" | "comfortable"; paper: "a4" | "letter"; showLogo: boolean; showCompanyDetails: boolean; showBank: boolean; showTerms: boolean;
+  showSignatures: boolean; showTaxBreakdown: boolean; showDisclaimer: boolean; showPageNumbers: boolean; titleOverride: string; footerText: string;
+  watermark: string; sectionOrder: DocSection[];
+}
+export interface DocTemplates { base: DocTemplate; overrides: Partial<Record<DocKind, Partial<DocTemplate>>> }
+
+/* ---------- Staff, security & attendance ---------- */
+export interface Credential { userId: ID; salt: string; hash: string; iterations: number; mustChange: boolean; failedAttempts: number; lockedUntil?: ISODateTime; lastLoginAt?: ISODateTime; changedAt: ISODateTime }
+export interface SecuritySettings { sessionTimeoutMin: number; passwordMinLength: number; maxFailedAttempts: number; lockMinutes: number }
+export interface OfficeLocation { id: ID; name: string; lat: number; lng: number; radiusM: number }
+export interface AttendanceSettings { workStart: string; workEnd: string; graceMinutes: number; halfDayHours: number; requireLocation: boolean; offices: OfficeLocation[] }
+export interface Punch { at: ISODateTime; lat?: number; lng?: number; accuracy?: number; source: "gps" | "denied" | "unavailable" | "manual"; siteName?: string; withinGeofence?: boolean; distanceM?: number; note?: string }
+export type AttendanceStatus = "Present" | "Late" | "Half day" | "Absent" | "Leave" | "On site";
+export interface AttendanceRecord {
+  id: ID; userId: ID; date: ISODate; checkIn?: Punch; checkOut?: Punch; status: AttendanceStatus; note: string;
+  regularized?: { byUserId: ID; reason: string; at: ISODateTime };
+}
+
+/* ---------- Incentives ---------- */
+export interface IncentiveRule {
+  id: ID; name: string; active: boolean; eventTypeIds: ID[]; basis: "fixed" | "percent"; value: number; minBookingValue: Money; cap: Money; trigger: "booking" | "advance";
+}
+export type IncentiveStatus = "Pending" | "Approved" | "Paid" | "Rejected";
+export interface IncentiveEntry {
+  id: ID; ref: string; userId: ID; leadId?: ID; eventId: ID; ruleId: ID; bookingValue: Money; amount: Money; status: IncentiveStatus;
+  createdAt: ISODateTime; decidedBy?: ID; decidedAt?: ISODateTime; paidAt?: ISODateTime; note: string;
+}
+
+/* ---------- Meetings ---------- */
+export type MeetingStatus = "Scheduled" | "Completed" | "Cancelled" | "No show";
+export interface Meeting {
+  id: ID; title: string; clientId?: ID; leadId?: ID; eventId?: ID; date: ISODate; start: string; end: string; mode: "In person" | "Video" | "Phone";
+  location: string; attendeeIds: ID[]; agenda: string; status: MeetingStatus; outcome: string; minutes: string; followUpAt?: ISODate; createdAt: ISODateTime; createdBy: ID;
+}
+
+/* ---------- Pricing ---------- */
+export interface PriceList {
+  id: ID; name: string; kind: "standard" | "special" | "custom"; description: string; adjustmentPct: number; overrides: { catalogueItemId: ID; rate: Money }[]; active: boolean;
+}
+
+/* ---------- Masters & extras ---------- */
+export interface Venue { id: ID; name: string; city: string; address: string; capacity: number; contactName: string; phone: string; email: string; halls: string[]; rate: Money; notes: string; active: boolean }
+export type RSVP = "Pending" | "Accepted" | "Declined" | "Maybe";
+export interface Guest { id: ID; eventId: ID; name: string; phone: string; email: string; side: string; group: string; rsvp: RSVP; pax: number; dietary: string; table: string; accommodation: string; notes: string }
+export interface RunItem { id: ID; eventId: ID; date: ISODate; time: string; endTime: string; title: string; ownerId?: ID; vendorId?: ID; location: string; notes: string; done: boolean }
+export interface EventFeedback {
+  id: ID; eventId: ID; token: string; createdAt: ISODateTime; expiresAt: ISODateTime;
+  response?: { name: string; overall: number; ratings: Record<string, number>; nps: number; liked: string; improve: string; testimonial: string; allowPublish: boolean; at: ISODateTime; via: "link" | "imported" };
+}
+export interface DashboardWidgetPref { id: string; visible: boolean; size: "sm" | "md" | "lg" }

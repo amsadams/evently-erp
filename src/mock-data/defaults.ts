@@ -1,0 +1,28 @@
+import type { AttendanceSettings, CompanySettings, DocTemplate, DocTemplates, SecuritySettings } from "@/types";
+
+/** Defaults for settings added after the first release. Also used to upgrade data saved by older versions. */
+export const DEFAULT_DOC_TEMPLATE: DocTemplate = {
+  accent: "#6D4AFF", headerStyle: "band", font: "helvetica", tableStyle: "striped", density: "comfortable", paper: "a4",
+  showLogo: true, showCompanyDetails: true, showBank: true, showTerms: true, showSignatures: true, showTaxBreakdown: true, showDisclaimer: true, showPageNumbers: true,
+  titleOverride: "", footerText: "Thank you for your business.", watermark: "", sectionOrder: ["parties", "meta", "items", "totals", "notes", "signatures"],
+};
+export const DEFAULT_DOC_TEMPLATES: DocTemplates = { base: DEFAULT_DOC_TEMPLATE, overrides: {} };
+
+export const DEFAULT_ATTENDANCE: AttendanceSettings = {
+  workStart: "09:30", workEnd: "18:30", graceMinutes: 15, halfDayHours: 4, requireLocation: true,
+  offices: [{ id: "off1", name: "Mumbai HQ – Andheri East", lat: 19.1136, lng: 72.8697, radiusM: 300 }, { id: "off2", name: "Bengaluru studio – Whitefield", lat: 12.9698, lng: 77.75, radiusM: 400 }],
+};
+export const DEFAULT_SECURITY: SecuritySettings = { sessionTimeoutMin: 30, passwordMinLength: 8, maxFailedAttempts: 5, lockMinutes: 15 };
+export const DEFAULT_SHARING: CompanySettings["sharing"] = { quoteValidityDays: 15, feedbackValidityDays: 30, publicBaseUrl: "" };
+
+/** Fill in any settings keys that an older saved dataset is missing. */
+export function upgradeSettings(s: CompanySettings): CompanySettings {
+  return {
+    ...s,
+    docTemplates: { base: { ...DEFAULT_DOC_TEMPLATE, ...(s.docTemplates?.base ?? {}), accent: s.docTemplates?.base?.accent ?? (s.primary || DEFAULT_DOC_TEMPLATE.accent) }, overrides: s.docTemplates?.overrides ?? {} },
+    attendance: { ...DEFAULT_ATTENDANCE, ...(s.attendance ?? {}) },
+    security: { ...DEFAULT_SECURITY, ...(s.security ?? {}) },
+    sharing: { ...DEFAULT_SHARING, ...(s.sharing ?? {}) },
+    notificationPrefs: { ...s.notificationPrefs, meeting: s.notificationPrefs?.meeting ?? true, attendance: s.notificationPrefs?.attendance ?? true, feedback: s.notificationPrefs?.feedback ?? true },
+  };
+}

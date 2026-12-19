@@ -11,7 +11,7 @@ export default function OfflinePage() {
         Evently needs a connection to load new pages. Pages you already opened and the data stored on this device remain available once you reconnect.
         For privacy, business records are never cached by the service worker.
       </p>
-      <a href="/dashboard" className="mt-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white">Try again</a>
+      <a href="/dashboard" className="mt-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg">Try again</a>
     </main>
   );
 }

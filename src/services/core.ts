@@ -1,5 +1,5 @@
 import type { Draft } from "immer";
-import type { AppNotification, DB, NotificationType, Severity } from "@/types";
+import type { AppNotification, DB, NotificationType, PermissionCode, Severity } from "@/types";
 import { uid } from "@/lib/utils";
 import { useDB, type DBState } from "@/stores/db";
 
@@ -40,3 +40,19 @@ export const eventLabel = (d: DB, id?: string) => {
   const e = findEvent(d, id);
   return e ? `${e.ref} · ${e.title}` : "—";
 };
+
+/**
+ * Service-level authorization check (the UI also hides actions, but services re-check like a server would).
+ * Returns null when allowed, otherwise an error message; also broadcasts it so the shell can show a toast.
+ */
+export function authorize(code: PermissionCode): string | null {
+  const s = useDB.getState();
+  const user = s.users.find((u) => u.id === s.currentUserId);
+  const role = s.roles.find((r) => r.id === user?.roleId);
+  if (user?.active && role?.permissions.includes(code)) return null;
+  const msg = `Permission denied (${code}). Ask an administrator for access.`;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("erp:denied", { detail: msg }));
+  return msg;
+}
+
+export const ref = (prefix: string, n: number) => `${prefix}${String(n).padStart(4, "0")}`;

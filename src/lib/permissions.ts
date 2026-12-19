@@ -22,4 +22,13 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionCode | undefined> = {
   "/reports": "reports.read",
   "/notifications": undefined,
   "/settings": undefined,
+  "/meetings": "clients.read",
+  "/attendance": undefined,
+  "/incentives": undefined,
+  "/masters": "events.read",
+  "/registers": "reports.read",
+  "/ledgers": "finance.read",
+  "/feedback": "events.read",
+  "/account": undefined,
+  "/responses": undefined,
 };
