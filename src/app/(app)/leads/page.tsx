@@ -7,6 +7,7 @@ import { openCreate, openEdit } from "@/stores/ui";
 import { useCurrentUser } from "@/hooks/use-app";
 import { convertLeadToClient, moveLead } from "@/services/events";
 import { assignLeadOwner, setLeadTemperature } from "@/services/crm2";
+import { buildIcs, downloadText } from "@/lib/ics";
 import { moneyCompact, fmtDate, todayISO } from "@/lib/formatting";
 import { PageHeader } from "@/components/layout/page-header";
 import { KanbanBoard } from "@/components/ui/kanban";
@@ -29,6 +30,7 @@ export default function LeadsPage() {
   const leads = useDB((s) => s.leads);
   const types = useDB((s) => s.eventTypes);
   const users = useDB((s) => s.users);
+  const reminders = useDB((s) => s.settings.reminders);
   const router = useRouter();
   const { user, can } = useCurrentUser();
   const w = can("clients.write");
@@ -49,6 +51,7 @@ export default function LeadsPage() {
     { label: l.clientId ? "Open client" : "Convert to client", icon: <UserPlus className="h-4 w-4" />, onSelect: () => (l.clientId ? router.push(`/clients/${l.clientId}`) : toClient(l)) },
     { label: l.eventId ? "Open event" : "Create event from lead", icon: <Briefcase className="h-4 w-4" />, onSelect: () => (l.eventId ? router.push(`/events/${l.eventId}`) : toEvent(l)) },
     { label: "Schedule meeting", icon: <CalendarPlus className="h-4 w-4" />, onSelect: () => router.push(`/meetings?new=1&lead=${l.id}`) },
+    ...(l.followUpAt ? [{ label: "Add follow-up to my calendar", icon: <CalendarClock className="h-4 w-4" />, onSelect: () => { const t = l.followUpTime || reminders.defaultFollowUpTime; const end = `${String(Math.min(23, Number(t.slice(0, 2)))).padStart(2, "0")}:${t.slice(3) < "45" ? String(Number(t.slice(3)) + 15).padStart(2, "0") : "59"}`; downloadText(`follow-up-${l.id}.ics`, buildIcs({ uid: `lead-${l.id}`, title: `Follow up: ${l.name}`, date: l.followUpAt!, start: t, end, description: `${l.phone} ${l.notes}`.trim(), alarmsMin: reminders.followUpLeadMins })); } }] : []),
     ...LEAD_TEMPERATURES.filter((t) => t !== (l.temperature ?? "Warm")).map((t, i) => ({ label: `Mark ${t}`, onSelect: () => setLeadTemperature(l.id, t), separatorBefore: i === 0 })),
     ...users.filter((u) => u.active && u.id !== l.ownerId).map((u, i) => ({ label: `Assign to ${u.name}`, onSelect: () => assignLeadOwner(l.id, u.id), separatorBefore: i === 0 })),
     ...LEAD_STAGES.filter((s) => s !== l.stage).map((s, i) => ({ label: `Move to ${s}`, onSelect: () => moveLead(l.id, s), separatorBefore: i === 0 })),
@@ -67,7 +70,7 @@ export default function LeadsPage() {
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="neutral" dot={false}>{l.source}</Badge>
           {l.budget > 0 && <Badge tone="primary" dot={false}>{moneyCompact(l.budget)}</Badge>}
-          {l.followUpAt && <Badge tone={overdue ? "danger" : "info"} dot={false}><CalendarClock className="mr-1 inline h-3 w-3" />{fmtDate(l.followUpAt, "dd MMM")}</Badge>}
+          {l.followUpAt && <Badge tone={overdue ? "danger" : "info"} dot={false}><CalendarClock className="mr-1 inline h-3 w-3" />{fmtDate(l.followUpAt, "dd MMM")}{l.followUpTime ? `, ${l.followUpTime}` : ""}</Badge>}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">{owner && <Avatar name={owner.name} className="h-5 w-5 text-[8px]" />}<span className="truncate">{owner?.name ?? "Unassigned"}</span></span>

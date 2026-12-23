@@ -59,6 +59,16 @@ Everything is reset-able: **Settings → Application & PWA → Reset demo data**
 - **Mobile** — top-bar search icon on phones, kanban with long-press drag and a *Move to* control on touch devices, no horizontal scroll on phones/tablets (tested).
 - **Reliability** — data upgrade from earlier versions, multi-tab sync, page error boundary, backup & restore (JSON).
 
+### Added in v3
+- **Rental store** — public page at `/store` with categories, dates, availability and booking by company name and phone. Copy its link from *Inventory & rentals → Store listing*; requests arrive under *Rental bookings* and hold stock only once confirmed. Open/closed, availability, prices, notice period and colour are in *Settings → Rental store*.
+- **Meeting minutes** — attendance, discussion, decisions and actions. Actions become assigned tasks; every save issues a new PDF version.
+- **Reminders** — meetings and lead follow-ups, with company defaults (*Settings → Notifications*) and per-meeting timing. They appear while the app is open; calendar files carry the same alarms.
+- **Document designer** — each document type has its own look: header, table and text colours, title and text alignment, size, margins, orientation, visible columns, plus six ready-made looks.
+- **Business analytics & reports** — 24 reports across sales, events, finance, vendors, stock, team and clients, with period filters, CSV and PDF. Each report checks its own permission.
+- **Client feedback page** — redesigned; **tasks** show their vendor.
+- **Fixes** — search boxes cropped on small screens, app freezing with two windows open, dragged cards drifting from the pointer, PDF previews failing on Android.
+- **Security** — every staff write in `src/services` re-checks the role's permission; share links are size-limited and validated; visitors' devices never receive a workspace.
+
 1. **Client → Event** — `Leads` (drag cards between stages) → *Create event from lead* → 4-step **event wizard** (templates load functions, departments, tasks, milestones; venue/coordinator clashes are flagged live).
 2. **Vendor agreement → payment** — `Events → Vendors → Assign vendor` → pick catalogue or custom items → record *vendor quote* and *agreed rate* separately → **Send** (generates a requirement/RFQ PDF) → **Confirm scope** (stores an immutable snapshot) → **Approve** → **Issue work order** (PO + PDF) → record delivery (partial/complete) → record vendor bill → approve → pay (advance or bill). Revising a confirmed agreement creates a new version.
 3. **Quotation → invoice** — `Quotations → New` → lines grouped by department, discounts, tax mode (exclusive / inclusive / none), fees, advance %, terms → internal review → internal approval → send → client approved → **Convert to booking** (sales order + payment milestones, event confirmed) → invoice a milestone (proforma / tax invoice / bill of supply) → record payment → credit note / refund.
@@ -66,7 +76,7 @@ Everything is reset-able: **Settings → Application & PWA → Reset demo data**
 5. **Tasks → notifications** — board / list / table / calendar, dependencies (blocked tasks can't start or finish), checklists, comments, attachments, priority funnel, overdue detection; the alert engine raises de-duplicated notifications.
 6. **Financial closure** — `Event → Close event` runs reconciliation checks, generates a settlement statement PDF and writes an audit entry.
 
-Also: dashboard (derived from the data, with range/type filters), global search (`Ctrl/⌘ K` or `/`), calendar (month/week/day/agenda, filters, clash markers), finance (profitability, payables, expenses, petty cash, cash flow), 12 reports with CSV export, documents centre (preview / download / version history), departments (add / edit / reorder / deactivate), vendor catalogue with price history, settings (company, users & roles matrix, catalogues, numbering, tax, workflow matrix, notification preferences, audit log).
+Also: dashboard (derived from the data, with range/type filters), global search (`Ctrl/⌘ K` or `/`), calendar (month/week/day/agenda, filters, clash markers), finance (profitability, payables, expenses, petty cash, cash flow), 24 reports with CSV and PDF export, documents centre (preview / download / version history), departments (add / edit / reorder / deactivate), vendor catalogue with price history, settings (company, users & roles matrix, catalogues, numbering, tax, workflow matrix, notification preferences, audit log).
 
 ## Architecture
 
@@ -132,6 +142,7 @@ Any Node host (Vercel, Render, Fly, a container) — `npm run build && npm start
 
 ## Known limitations
 
+- Without a backend, a store link opened on another device shows stock as it was when the link was copied, uses drawings instead of uploaded photos, and the customer has to send the request back by WhatsApp, email or link.
 - `localStorage` is small (~5 MB) — fine for the demo dataset, not for production data.
 - Quotation/PDF generation uses jsPDF core fonts, so the PDF shows `Rs.` instead of `₹`.
 - Calendar and board views are optimised for dozens, not thousands, of records.

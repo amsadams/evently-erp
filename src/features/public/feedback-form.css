@@ -1,0 +1,50 @@
+/* Dusk sky that warms as the festoon lights come on. --accent is the company's document colour. */
+.fb-sky {
+  --glow: 0;
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--accent) 38%, #10142b), color-mix(in oklab, var(--accent) 62%, #2a2036) 78%, color-mix(in oklab, var(--accent) 50%, #7a4a52));
+}
+.fb-sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(90% 75% at 50% 32%, rgb(255 190 92 / 0.5), transparent 70%);
+  opacity: var(--glow);
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.fb-sky[data-level="1"] { --glow: 0.16; }
+.fb-sky[data-level="2"] { --glow: 0.32; }
+.fb-sky[data-level="3"] { --glow: 0.52; }
+.fb-sky[data-level="4"] { --glow: 0.76; }
+.fb-sky[data-level="5"] { --glow: 1; }
+
+.fb-company { position: relative; padding: calc(env(safe-area-inset-top) + 1.25rem) 1.25rem 0.75rem; text-align: center; font-size: 0.9375rem; font-weight: 600; }
+
+.fb-string { position: relative; height: 9.5rem; }
+.fb-wire { position: absolute; inset: 0 0 auto; width: 100%; height: 4.5rem; fill: none; stroke: rgb(0 0 0 / 0.55); stroke-width: 2.5; }
+.fb-lights { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); max-width: 36rem; margin: 0 auto; padding: 0 0.5rem; }
+.fb-light { display: flex; justify-content: center; border-radius: 1rem; cursor: pointer; }
+.fb-light:disabled { cursor: default; }
+.fb-light:focus-visible { outline: 3px solid #fff; outline-offset: -2px; }
+.fb-light svg { width: 3.1rem; height: auto; overflow: visible; }
+/* Each light hangs from the wire's sag at its position. */
+.fb-light:nth-child(1), .fb-light:nth-child(5) { padding-top: 1.05rem; }
+.fb-light:nth-child(2), .fb-light:nth-child(4) { padding-top: 1.95rem; }
+.fb-light:nth-child(3) { padding-top: 2.3rem; }
+.fb-cap { fill: #1c1a22; }
+.fb-bulb { fill: rgb(255 255 255 / 0.16); stroke: rgb(255 255 255 / 0.6); stroke-width: 1.5; transition: fill 0.35s, stroke 0.35s, filter 0.35s; }
+.fb-filament { fill: none; stroke: rgb(255 255 255 / 0.65); stroke-width: 1.5; }
+.fb-light:hover .fb-bulb { fill: rgb(255 214 140 / 0.38); }
+.fb-light[data-lit] .fb-bulb { fill: #ffd27a; stroke: #fff0cc; filter: drop-shadow(0 0 12px rgb(255 190 84 / 0.95)) drop-shadow(0 0 32px rgb(255 170 60 / 0.6)); }
+.fb-light[data-lit] .fb-filament { stroke: #b86a00; }
+
+.fb-title { position: relative; max-width: 40rem; margin: 0 auto; padding: 0.25rem 1.25rem 2.25rem; text-align: center; }
+.fb-title h1 { font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-weight: 700; font-size: clamp(1.9rem, 7.5vw, 3.1rem); line-height: 1.06; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.fb-title p { margin-top: 0.75rem; font-size: 0.9375rem; color: rgb(255 255 255 / 0.86); }
+.fb-title .fb-word { margin-top: 1.25rem; min-height: 1.6em; font-size: 1.125rem; font-weight: 600; color: #ffe2ab; }
+.fb-h2 { font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-size: 1.375rem; font-weight: 650; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+
+@media (prefers-reduced-motion: reduce) { .fb-sky::before, .fb-bulb { transition: none; } }

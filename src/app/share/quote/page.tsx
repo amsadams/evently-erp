@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, FileSignature, MessageSquarePlus, XCircle,
 import { decodePayload, encodePayload, hashParam, quoteShareSchema, appOrigin, type QuoteResponsePayload, type QuoteSharePayload } from "@/lib/share";
 import { money, fmtDate, fmtDateTime } from "@/lib/formatting";
 import { initTheme } from "@/lib/theme";
-import { useDB, hydrateDB } from "@/stores/db";
+import { useDB, hasSavedWorkspace, hydrateDB } from "@/stores/db";
 import { applyQuoteResponse } from "@/services/crm2";
 import { PublicShell, SendBack } from "@/components/public/public-shell";
 import { Alert, Button, Card, Field, Input, Skeleton, Textarea } from "@/components/ui/primitives";
@@ -26,7 +26,7 @@ export default function PublicQuotePage() {
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
-    initTheme(); hydrateDB();
+    initTheme(); if (hasSavedWorkspace()) hydrateDB(); // a client's phone never gets a workspace of its own
     const d = hashParam("d");
     decodePayload(d).then((raw) => {
       const p = quoteShareSchema.safeParse(raw);

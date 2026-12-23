@@ -27,6 +27,7 @@ export const leadSchema = z.object({
   budget: z.number().min(0),
   guests: z.number().int().min(1, "At least 1 guest"),
   followUpAt: z.string().optional(),
+  followUpTime: z.string().optional(),
   notes: z.string().optional(),
   temperature: z.enum(["Hot", "Warm", "Cold"]),
   ownerId: z.string().min(1, "Assign an owner"),
@@ -40,6 +41,7 @@ export const taskSchema = z.object({
   status: z.enum(["To Do", "Planning", "Ongoing", "Completed", "Cancelled", "Archived"]),
   assigneeId: z.string().min(1, "Choose an assignee"),
   eventId: z.string().optional(),
+  vendorId: z.string().optional(),
   departmentId: z.string().optional(),
   start: z.string().optional(),
   due: z.string().optional(),
@@ -81,6 +83,22 @@ export const inventorySchema = z.object({
   location: z.string().min(2),
   rental: z.boolean().optional(),
   rentalRate: z.number().int().min(0),
+  description: z.string().max(400).optional(),
+  storeListed: z.boolean().optional(),
+});
+
+/** Document design: only known options and six-digit colours reach the PDF renderer. */
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use six-digit colours such as #0F5C4D");
+const hexOrAuto = z.union([hex, z.literal("")]);
+const align = z.enum(["auto", "left", "center", "right"]);
+export const docTemplateSchema = z.object({
+  accent: hex, headerColor: hexOrAuto, headerTextColor: hexOrAuto, tableHeadColor: hexOrAuto, tableHeadTextColor: hexOrAuto, textColor: hexOrAuto,
+  headerStyle: z.enum(["band", "classic", "minimal", "centered"]), font: z.enum(["helvetica", "times", "courier"]), tableStyle: z.enum(["striped", "grid", "plain"]),
+  density: z.enum(["compact", "comfortable"]), paper: z.enum(["a4", "letter"]), orientation: z.enum(["portrait", "landscape"]), margins: z.enum(["narrow", "normal", "wide"]),
+  fontScale: z.enum(["small", "normal", "large"]), titleAlign: align, bodyAlign: align,
+  showLogo: z.boolean(), showCompanyDetails: z.boolean(), showBank: z.boolean(), showTerms: z.boolean(), showSignatures: z.boolean(), showTaxBreakdown: z.boolean(), showDisclaimer: z.boolean(), showPageNumbers: z.boolean(),
+  titleOverride: z.string().max(40), footerText: z.string().max(120), watermark: z.string().max(24),
+  sectionOrder: z.array(z.enum(["parties", "meta", "items", "totals", "notes", "signatures"])).length(6), hiddenColumns: z.array(z.string().max(60)).max(20),
 });
 
 export const departmentSchema = z.object({

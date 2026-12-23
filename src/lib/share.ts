@@ -7,6 +7,9 @@ import { z } from "zod";
  * Production: replace with server-issued, signed tokens (GET /api/public/quotes/:token, POST …/response).
  */
 const MAX_LEN = 60_000;
+export const MAX_LINK_LENGTH = MAX_LEN;
+/** A tiny link must not be able to unpack into gigabytes. */
+const MAX_UNPACKED = 2_000_000;
 
 const b64url = (bytes: Uint8Array) => {
   let s = "";
@@ -19,7 +22,22 @@ const unb64url = (str: string) => {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const chunks: Uint8Array[] = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_UNPACKED) { await reader.cancel(); throw new Error("This link is too large to open."); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size); let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream): Promise<Uint8Array> {
   const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
   return new Uint8Array(await out.arrayBuffer());
 }
@@ -36,7 +54,7 @@ export async function decodePayload(str: string): Promise<unknown> {
   let bytes: Uint8Array = body;
   if (kind === "z") {
     if (typeof DecompressionStream === "undefined") throw new Error("This browser can't open compressed links. Try a current Chrome, Edge, Safari or Firefox.");
-    bytes = await pipe(body, new DecompressionStream("deflate-raw"));
+    bytes = await inflate(body);
   } else if (kind !== "j") throw new Error("Unrecognised link format.");
   return JSON.parse(new TextDecoder().decode(bytes));
 }
@@ -68,9 +86,33 @@ export const quoteResponseSchema = z.object({
 });
 export type QuoteResponsePayload = z.infer<typeof quoteResponseSchema>;
 
+/* ---- rental store ---- */
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const storeShareSchema = z.object({
+  t: z.literal("store"), v: z.literal(1), token: str(64), asOf: str(40),
+  company: z.object({ name: str(120), phone: str(40), email: str(120) }),
+  store: z.object({ title: str(80), tagline: str(200), accent: str(9), terms: str(1000), minNoticeDays: z.number().int().min(0).max(60), maxDays: z.number().int().min(1).max(365), showPrices: z.boolean(), showAvailability: z.boolean() }),
+  items: z.array(z.object({
+    id: str(64), name: str(120), category: str(60), unit: str(20), description: str(400), rate: z.number().int().min(0).optional(), image: z.string().max(200_000).regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).optional(),
+    /** Present only when the store shows availability. */
+    stock: z.number().int().min(0).optional(), busy: z.array(z.object({ from: day, to: day, qty: z.number().int().min(0) })).max(200).optional(),
+  })).max(300),
+});
+export type StoreSharePayload = z.infer<typeof storeShareSchema>;
+export type StoreItem = StoreSharePayload["items"][number];
+
+export const storeBookingSchema = z.object({
+  t: z.literal("store-booking"), v: z.literal(1), token: z.string().min(8).max(64), requestId: z.string().min(8).max(64),
+  lines: z.array(z.object({ itemId: str(64), qty: z.number().int().min(1).max(100_000) })).min(1).max(100), from: day, to: day,
+  company: z.string().trim().min(2, "Enter your company name").max(120), contactName: str(80),
+  phone: z.string().trim().regex(/^\+?[\d\s()-]{8,20}$/, "Enter a valid phone number"), email: z.string().trim().max(120).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email address"),
+  deliveryAddress: str(300), note: str(1000), at: str(40),
+});
+export type StoreBookingPayload = z.infer<typeof storeBookingSchema>;
+
 export const feedbackShareSchema = z.object({
   t: z.literal("feedback"), v: z.literal(1), token: str(64), eventId: str(64), eventTitle: str(200), dates: str(80), venue: str(200), client: str(160),
-  company: z.object({ name: str(120), accent: str(9) }), expiresAt: str(40), aspects: z.array(str(30)).max(8),
+  company: z.object({ name: str(120), accent: str(9), phone: str(40).optional() }), expiresAt: str(40), aspects: z.array(str(30)).max(8),
 });
 export type FeedbackSharePayload = z.infer<typeof feedbackShareSchema>;
 

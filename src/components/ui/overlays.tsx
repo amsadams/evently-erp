@@ -18,7 +18,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
       <Dialog.Portal>
         <Dialog.Overlay className="animate-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
         <Dialog.Content
-          className={cn("animate-pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line bg-surface shadow-2xl", w)}
+          className={cn("animate-pop fixed left-1/2 top-1/2 z-50 flex max-h-[92dvh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line bg-surface shadow-2xl", w)}
           aria-describedby={description ? undefined : undefined}
         >
           <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
@@ -139,7 +139,7 @@ export function ActionMenu({ items, trigger, align = "end" }: { items: MenuItem[
     <Dropdown.Root>
       <Dropdown.Trigger asChild>{trigger}</Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content align={align} sideOffset={6} className="animate-fade z-[60] min-w-[11rem] overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-xl">
+        <Dropdown.Content align={align} sideOffset={6} className="animate-fade scroll-thin z-[60] max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] min-w-[11rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-xl">
           {items.map((it) => (
             <React.Fragment key={it.label}>
               {it.separatorBefore && <Dropdown.Separator className="my-1 h-px bg-line" />}

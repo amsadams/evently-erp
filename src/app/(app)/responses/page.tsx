@@ -2,15 +2,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { Inbox, Star } from "lucide-react";
-import { decodePayload, feedbackResponseSchema, hashParam, quoteResponseSchema, type FeedbackResponsePayload, type QuoteResponsePayload } from "@/lib/share";
+import { decodePayload, feedbackResponseSchema, hashParam, quoteResponseSchema, type FeedbackResponsePayload, storeBookingSchema, type QuoteResponsePayload, type StoreBookingPayload } from "@/lib/share";
+import { receiveBooking } from "@/services/rentals";
 import { applyFeedbackResponse, applyQuoteResponse } from "@/services/crm2";
 import { useDB } from "@/stores/db";
-import { fmtDateTime } from "@/lib/formatting";
+import { fmtDate, fmtDateTime } from "@/lib/formatting";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, Button, Card, CardHeader, StatusBadge, Textarea } from "@/components/ui/primitives";
 import { toast } from "@/components/ui/overlays";
 
-type Parsed = { kind: "quote"; data: QuoteResponsePayload } | { kind: "feedback"; data: FeedbackResponsePayload };
+type Parsed = { kind: "quote"; data: QuoteResponsePayload } | { kind: "feedback"; data: FeedbackResponsePayload } | { kind: "booking"; data: StoreBookingPayload };
 
 export default function ResponsesPage() {
   const db = useDB();
@@ -28,6 +29,8 @@ export default function ResponsesPage() {
       if (q.success) { setParsed({ kind: "quote", data: q.data }); return; }
       const f = feedbackResponseSchema.safeParse(obj);
       if (f.success) { setParsed({ kind: "feedback", data: f.data }); return; }
+      const b = storeBookingSchema.safeParse(obj);
+      if (b.success) { setParsed({ kind: "booking", data: b.data }); return; }
       setErr("This isn't a client response link.");
     } catch (e) { setErr((e as Error).message || "Couldn't read this response."); }
   };
@@ -35,15 +38,15 @@ export default function ResponsesPage() {
 
   const apply = () => {
     if (!parsed) return;
-    const r = parsed.kind === "quote" ? applyQuoteResponse(parsed.data, "imported") : applyFeedbackResponse({ ...parsed.data }, "imported");
+    const r = parsed.kind === "quote" ? applyQuoteResponse(parsed.data, "imported") : parsed.kind === "booking" ? receiveBooking(parsed.data, "imported") : applyFeedbackResponse({ ...parsed.data }, "imported");
     if (!r.ok) { setErr(r.error); return; }
-    setApplied(parsed.kind === "quote" ? `/quotations/${parsed.data.quoteId}` : `/events/${parsed.data.eventId}`);
+    setApplied(parsed.kind === "quote" ? `/quotations/${parsed.data.quoteId}` : parsed.kind === "booking" ? "/inventory?tab=bookings" : `/events/${parsed.data.eventId}`);
     toast.success("Response recorded");
   };
 
   return (
     <>
-      <PageHeader title="Client responses" description="Open or paste a response link that a client sent back from a shared quotation or feedback form." />
+      <PageHeader title="Client responses" description="Open or paste a response link that a client sent back from a shared quotation, feedback form or the rental store." />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Paste a response link" />
@@ -55,12 +58,16 @@ export default function ResponsesPage() {
         </Card>
         {parsed && (
           <Card>
-            <CardHeader title={parsed.kind === "quote" ? `Quotation ${parsed.data.ref} · v${parsed.data.version}` : `Feedback · ${parsed.data.eventTitle}`} description={`From ${parsed.data.name} · ${fmtDateTime(parsed.data.at)}`} />
+            <CardHeader title={parsed.kind === "quote" ? `Quotation ${parsed.data.ref} · v${parsed.data.version}` : parsed.kind === "booking" ? "Rental booking request" : `Feedback · ${parsed.data.eventTitle}`} description={`From ${parsed.kind === "booking" ? parsed.data.company : parsed.data.name} · ${fmtDateTime(parsed.data.at)}`} />
             <div className="space-y-3 p-4 text-sm">
               {parsed.kind === "quote" ? (<>
                 <StatusBadge status={parsed.data.decision} />
                 {parsed.data.remarks && <p className="rounded-md bg-canvas p-2">“{parsed.data.remarks}”</p>}
                 {parsed.data.lineRemarks.length > 0 && <ul className="list-disc pl-5 text-xs text-muted">{parsed.data.lineRemarks.map((l) => <li key={l.lineId}><strong className="text-ink">{db.quotations.find((x) => x.id === parsed.data.quoteId)?.body.lines.find((x) => x.id === l.lineId)?.name ?? "Line"}:</strong> {l.remark}</li>)}</ul>}
+              </>) : parsed.kind === "booking" ? (<>
+                <p>{fmtDate(parsed.data.from)} to {fmtDate(parsed.data.to)}. Phone {parsed.data.phone}.</p>
+                <ul className="list-disc pl-5">{parsed.data.lines.map((l) => <li key={l.itemId}>{l.qty} {db.inventory.find((i) => i.id === l.itemId)?.name ?? "Unknown item"}</li>)}</ul>
+                {parsed.data.note && <p className="rounded-md bg-canvas p-2">“{parsed.data.note}”</p>}
               </>) : (<>
                 <p className="flex items-center gap-1 text-lg font-semibold">{parsed.data.overall}<Star className="h-5 w-5 fill-amber text-amber" /> <span className="ml-2 text-sm font-normal text-muted">NPS {parsed.data.nps}/10</span></p>
                 {parsed.data.liked && <p><strong>Liked:</strong> {parsed.data.liked}</p>}

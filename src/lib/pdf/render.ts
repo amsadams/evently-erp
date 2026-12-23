@@ -15,22 +15,38 @@ function hexToRgb(hex: string): RGB {
   const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h.padEnd(6, "0").slice(0, 6), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
+/** Dark or white text, whichever reads better on the given fill. */
+const readableOn = ([r, g, b]: RGB): RGB => ((r * 299 + g * 587 + b * 114) / 1000 > 165 ? [24, 32, 51] : [255, 255, 255]);
 const tint = (c: RGB, k: number): RGB => c.map((v) => Math.round(v + (255 - v) * k)) as RGB;
+
+/** Drops hidden columns. The first column always stays, because group headings live in it. */
+export function visibleColumns(t: DocSnapshot["tables"][number], hidden: string[]): DocSnapshot["tables"][number] {
+  const keep = t.columns.map((c, i) => i === 0 || !hidden.includes(c));
+  if (keep.every(Boolean)) return t;
+  const f = <X,>(xs: X[]) => xs.filter((_, i) => keep[i]);
+  return { ...t, columns: f(t.columns), rows: t.rows.map(f), align: t.align && f(t.align) };
+}
 
 /** Render a document snapshot to a real PDF (client-side, via jsPDF), following the document designer settings. */
 export async function renderPdf(snap: DocSnapshot, company: Company, templateOverride?: DocTemplate) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const T = templateOverride ?? resolveTemplate(company.docTemplates, snap.kind);
-  const doc = new jsPDF({ unit: "pt", format: T.paper });
+  const doc = new jsPDF({ unit: "pt", format: T.paper, orientation: T.orientation });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const compact = T.density === "compact";
-  const M = compact ? 32 : 40;
+  const M = { narrow: 26, normal: compact ? 32 : 40, wide: 58 }[T.margins];
   const F = T.font;
   const brand = hexToRgb(T.accent || company.primary);
-  const ink: RGB = [24, 32, 51];
+  const pick = (hex: string, fallback: RGB): RGB => (/^#[0-9a-fA-F]{6}$/.test(hex) ? hexToRgb(hex) : fallback);
+  const headFill = pick(T.headerColor, brand);
+  const headText = pick(T.headerTextColor, readableOn(headFill));
+  const tableFill = pick(T.tableHeadColor, brand);
+  const tableText = pick(T.tableHeadTextColor, readableOn(tableFill));
+  const ink = pick(T.textColor, [24, 32, 51]);
+  const bodyAlign = T.bodyAlign === "auto" ? "left" : T.bodyAlign;
   const muted: RGB = [104, 112, 133];
-  const fs = (n: number) => (compact ? n - 0.5 : n);
+  const fs = (n: number) => (compact ? n - 0.5 : n) * { small: 0.9, normal: 1, large: 1.12 }[T.fontScale];
   const label = T.titleOverride?.trim() || snap.docLabel;
 
   // Watermark on every page (drawn first so content sits on top)
@@ -49,50 +65,73 @@ export async function renderPdf(snap: DocSnapshot, company: Company, templateOve
   let y: number;
   const logo = (x: number, yy: number, size = 30) => {
     if (!T.showLogo) return 0;
-    doc.setFillColor(...brand).roundedRect(x, yy, size, size, 6, 6, "F");
-    doc.setTextColor(255, 255, 255).setFont(F, "bold").setFontSize(size / 2);
+    doc.setFillColor(...headFill).roundedRect(x, yy, size, size, 6, 6, "F");
+    doc.setTextColor(...headText).setFont(F, "bold").setFontSize(size / 2);
     doc.text((company.logoText || company.name).slice(0, 1).toUpperCase(), x + size / 2, yy + size * 0.66, { align: "center" });
     return size + 10;
   };
   const companyLines = T.showCompanyDetails ? [company.legalName, company.address, [company.phone, company.email].filter(Boolean).join(" | "), company.gstin ? `GSTIN: ${company.gstin}` : ""].filter(Boolean) as string[] : [company.legalName];
   const refLine = `${snap.ref}  |  v${snap.version}  |  ${snap.date}  |  ${snap.status}`;
 
+  /* Where the document title sits; "auto" is each header style's natural position. */
+  const align = T.titleAlign === "auto" ? (T.headerStyle === "minimal" ? "left" : T.headerStyle === "centered" ? "center" : "right") : T.titleAlign;
+  const xOf = (a: "left" | "center" | "right") => (a === "left" ? M : a === "center" ? W / 2 : W - M);
+  const half = (W - 2 * M) / 2 - 10;
+
   if (T.headerStyle === "band") {
-    doc.setFillColor(...brand).rect(0, 0, W, 78, "F");
-    doc.setFillColor(255, 255, 255).roundedRect(M, 22, 32, 32, 6, 6, "F");
-    if (T.showLogo) { doc.setTextColor(...brand).setFont(F, "bold").setFontSize(16).text((company.logoText || company.name).slice(0, 1).toUpperCase(), M + 16, 44, { align: "center" }); }
-    const lx = T.showLogo ? M + 42 : M;
-    doc.setTextColor(255, 255, 255).setFont(F, "bold").setFontSize(fs(14)).text(company.name, lx, 38);
-    doc.setFont(F, "normal").setFontSize(fs(8)).text(companyLines[0] ?? "", lx, 51);
-    doc.setFont(F, "bold").setFontSize(fs(13)).text(label, W - M, 38, { align: "right", maxWidth: 280 });
-    doc.setFont(F, "normal").setFontSize(fs(8.5)).text(refLine, W - M, 52, { align: "right" });
-    y = 100;
-    if (T.showCompanyDetails && companyLines.length > 1) { doc.setFontSize(fs(7.5)).setTextColor(...muted).text(companyLines.slice(1).join("   ·   "), M, 92, { maxWidth: W - 2 * M }); y = 108; }
+    const stacked = align === "center";
+    const bandH = stacked ? 104 : 78;
+    doc.setFillColor(...headFill).rect(0, 0, W, bandH, "F");
+    const coRight = align === "left";
+    const side = coRight ? "right" : "left";
+    const box = T.showLogo ? 42 : 0;
+    if (T.showLogo) {
+      const bx = coRight ? W - M - 32 : M;
+      doc.setFillColor(...headText).roundedRect(bx, 22, 32, 32, 6, 6, "F");
+      doc.setTextColor(...headFill).setFont(F, "bold").setFontSize(16).text((company.logoText || company.name).slice(0, 1).toUpperCase(), bx + 16, 44, { align: "center" });
+    }
+    const cx = coRight ? W - M - box : M + box;
+    doc.setTextColor(...headText).setFont(F, "bold").setFontSize(fs(14)).text(company.name, cx, 38, { align: side });
+    doc.setFont(F, "normal").setFontSize(fs(8)).text(companyLines[0] ?? "", cx, 51, { align: side });
+    const ty = stacked ? 74 : 38;
+    doc.setFont(F, "bold").setFontSize(fs(13)).text(label, xOf(align), ty, { align, maxWidth: stacked ? W - 2 * M : half });
+    doc.setFont(F, "normal").setFontSize(fs(8.5)).text(refLine, xOf(align), ty + 14, { align });
+    y = bandH + 22;
+    if (T.showCompanyDetails && companyLines.length > 1) { doc.setFontSize(fs(7.5)).setTextColor(...muted).text(companyLines.slice(1).join("   ·   "), M, bandH + 14, { maxWidth: W - 2 * M }); y = bandH + 30; }
   } else if (T.headerStyle === "centered") {
-    const s = logo(W / 2 - 15, 28); void s;
+    logo(W / 2 - 15, 28);
     const ty = T.showLogo ? 74 : 44;
     doc.setTextColor(...ink).setFont(F, "bold").setFontSize(fs(15)).text(company.name, W / 2, ty, { align: "center" });
     doc.setFont(F, "normal").setFontSize(fs(8)).setTextColor(...muted).text(companyLines.join("   ·   "), W / 2, ty + 13, { align: "center", maxWidth: W - 2 * M });
-    doc.setDrawColor(...brand).setLineWidth(1).line(M, ty + 24, W - M, ty + 24);
-    doc.setFont(F, "bold").setFontSize(fs(13)).setTextColor(...brand).text(label, W / 2, ty + 44, { align: "center" });
-    doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(refLine, W / 2, ty + 57, { align: "center" });
+    doc.setDrawColor(...headFill).setLineWidth(1).line(M, ty + 24, W - M, ty + 24);
+    doc.setFont(F, "bold").setFontSize(fs(13)).setTextColor(...headFill).text(label, xOf(align), ty + 44, { align });
+    doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(refLine, xOf(align), ty + 57, { align });
     y = ty + 78;
   } else if (T.headerStyle === "minimal") {
-    doc.setTextColor(...ink).setFont(F, "bold").setFontSize(fs(20)).text(label, M, 52, { maxWidth: W - 2 * M - 160 });
-    doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(refLine, M, 68);
-    doc.setFont(F, "bold").setFontSize(fs(10)).setTextColor(...ink).text(company.name, W - M, 46, { align: "right" });
+    const below = align === "center";
+    const coAlign = align === "right" ? "left" : "right";
+    const ty = below ? 66 + companyLines.length * 10 + 14 : 52;
+    doc.setTextColor(...ink).setFont(F, "bold").setFontSize(fs(20)).text(label, xOf(align), ty, { align, maxWidth: below ? W - 2 * M : W - 2 * M - 200 });
+    doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(refLine, xOf(align), ty + 16, { align });
+    doc.setFont(F, "bold").setFontSize(fs(10)).setTextColor(...ink).text(company.name, below ? W / 2 : xOf(coAlign), 46, { align: below ? "center" : coAlign });
     doc.setFont(F, "normal").setFontSize(fs(7.5)).setTextColor(...muted);
-    companyLines.forEach((l, i) => doc.text(l, W - M, 58 + i * 10, { align: "right", maxWidth: 220 }));
-    y = Math.max(92, 66 + companyLines.length * 10);
-    doc.setDrawColor(...brand).setLineWidth(2).line(M, y - 10, M + 40, y - 10);
+    companyLines.forEach((l, i) => doc.text(l, below ? W / 2 : xOf(coAlign), 58 + i * 10, { align: below ? "center" : coAlign }));
+    y = below ? ty + 40 : Math.max(92, 66 + companyLines.length * 10);
+    const rule = align === "left" ? M : align === "right" ? W - M - 40 : W / 2 - 20;
+    doc.setDrawColor(...headFill).setLineWidth(2).line(rule, y - 10, rule + 40, y - 10);
   } else {
-    const lw = logo(M, 34);
-    doc.setTextColor(...ink).setFont(F, "bold").setFontSize(fs(14)).text(company.name, M + lw, 47);
-    doc.setFont(F, "normal").setFontSize(fs(8)).setTextColor(...muted).text(companyLines.join("  ·  "), M + lw, 59, { maxWidth: 300 });
-    doc.setFont(F, "bold").setFontSize(fs(13)).setTextColor(...brand).text(label, W - M, 47, { align: "right", maxWidth: 240 });
-    doc.setFont(F, "normal").setFontSize(fs(9)).setTextColor(...muted).text(refLine, W - M, 62, { align: "right" });
-    doc.setDrawColor(229, 232, 240).line(M, 80, W - M, 80);
-    y = 98;
+    const swap = align === "left", below = align === "center";
+    const ls = T.showLogo ? 40 : 0;
+    logo(swap ? W - M - 30 : M, 34);
+    const cx = swap ? W - M - ls : M + ls, ca = swap ? "right" : "left";
+    doc.setTextColor(...ink).setFont(F, "bold").setFontSize(fs(14)).text(company.name, cx, 47, { align: ca });
+    doc.setFont(F, "normal").setFontSize(fs(8)).setTextColor(...muted).text(companyLines.join("  ·  "), cx, 59, { align: ca, maxWidth: below ? W - 2 * M - ls : half });
+    const ty = below ? 98 : 47;
+    doc.setFont(F, "bold").setFontSize(fs(13)).setTextColor(...headFill).text(label, xOf(align), ty, { align, maxWidth: below ? W - 2 * M : half - 20 });
+    doc.setFont(F, "normal").setFontSize(fs(9)).setTextColor(...muted).text(refLine, xOf(align), ty + 15, { align });
+    const ly = below ? 124 : 84;
+    doc.setDrawColor(229, 232, 240).setLineWidth(0.8).line(M, ly, W - M, ly);
+    y = ly + 18;
   }
 
   const ensure = (need: number) => { if (y + need > H - 70) { doc.addPage(); watermark(); y = 50; } };
@@ -138,15 +177,18 @@ export async function renderPdf(snap: DocSnapshot, company: Company, templateOve
       y = lastY() + 12;
     },
     items: () => {
-      for (const t of snap.tables) {
+      for (const raw of snap.tables) {
+        const t = visibleColumns(raw, T.hiddenColumns);
         if (t.heading) { ensure(30); doc.setFont(F, "bold").setFontSize(fs(10)).setTextColor(...ink).text(t.heading, M, y + 4); y += 10; }
         autoTable(doc, {
           startY: y + 2, margin: { left: M, right: M, top: 50 }, head: [t.columns], theme: tableTheme,
           body: t.rows.map((r) => (r[0]?.startsWith("**") ? [{ content: r[0].slice(2), colSpan: t.columns.length, styles: { fontStyle: "bold" as const, fillColor: tint(brand, 0.9), textColor: brand } }] : r)),
           styles: { font: F, fontSize: fs(8.5), cellPadding: compact ? 3.5 : 5, textColor: ink, lineColor: [229, 232, 240], lineWidth: T.tableStyle === "plain" ? 0 : 0.4 },
-          headStyles: T.tableStyle === "plain" ? { fillColor: false as unknown as RGB, textColor: brand, fontStyle: "bold", lineWidth: { bottom: 1 } as unknown as number, lineColor: brand } : { fillColor: brand, textColor: 255, fontStyle: "bold" },
+          headStyles: T.tableStyle === "plain" ? { fillColor: false as unknown as RGB, textColor: pick(T.tableHeadColor, brand), fontStyle: "bold", lineWidth: { bottom: 1 } as unknown as number, lineColor: tableFill } : { fillColor: tableFill, textColor: tableText, fontStyle: "bold" },
+          // Headings line up with the figures beneath them.
+          didParseCell: (c) => { if (c.section === "head" && t.align?.[c.column.index] === "right") c.cell.styles.halign = "right"; },
           alternateRowStyles: T.tableStyle === "striped" ? { fillColor: tint(brand, 0.96) } : {},
-          columnStyles: Object.fromEntries((t.align ?? []).map((a, i) => [i, { halign: a }])),
+          columnStyles: Object.fromEntries(t.columns.map((_, i) => [i, { halign: t.align?.[i] === "right" ? ("right" as const) : bodyAlign }])),
           didDrawPage: () => watermark(),
         });
         y = lastY() + 14;
@@ -169,8 +211,8 @@ export async function renderPdf(snap: DocSnapshot, company: Company, templateOve
       for (const n of notesShown) {
         const lines = doc.splitTextToSize(n.text, W - 2 * M) as string[];
         ensure(14 + lines.length * 10.5);
-        doc.setFont(F, "bold").setFontSize(fs(9)).setTextColor(...brand).text(n.heading, M, y);
-        doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(lines, M, y + 12);
+        doc.setFont(F, "bold").setFontSize(fs(9)).setTextColor(...brand).text(n.heading, xOf(bodyAlign), y, { align: bodyAlign });
+        doc.setFont(F, "normal").setFontSize(fs(8.5)).setTextColor(...muted).text(lines, xOf(bodyAlign), y + 12, { align: bodyAlign });
         y += 18 + lines.length * 10.5;
       }
     },

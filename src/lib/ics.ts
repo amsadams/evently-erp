@@ -3,14 +3,14 @@ const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const fold = (line: string) => (line.length <= 74 ? line : line.match(/.{1,74}/g)!.join("\r\n "));
 
-export function buildIcs(e: { uid: string; title: string; date: string; start: string; end: string; location?: string; description?: string; organizer?: string }): string {
+export function buildIcs(e: { uid: string; title: string; date: string; start: string; end: string; location?: string; description?: string; organizer?: string; alarmsMin?: number[] }): string {
   const start = new Date(`${e.date}T${e.start}:00`);
   const end = new Date(`${e.date}T${e.end}:00`);
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Evently ERP//Meetings//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
     `UID:${e.uid}@evently-erp`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${esc(e.title)}`,
     e.location ? `LOCATION:${esc(e.location)}` : "", e.description ? `DESCRIPTION:${esc(e.description)}` : "", e.organizer ? `ORGANIZER;CN=${esc(e.organizer)}:mailto:noreply@evently.demo` : "",
-    "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title)}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR",
+    ...(e.alarmsMin ?? [30]).flatMap((m) => ["BEGIN:VALARM", `TRIGGER:-PT${m}M`, "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title)}`, "END:VALARM"]), "END:VEVENT", "END:VCALENDAR",
   ].filter(Boolean);
   return lines.map(fold).join("\r\n");
 }

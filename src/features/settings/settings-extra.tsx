@@ -174,7 +174,8 @@ export function DataTab({ admin }: { admin: boolean }) {
   const [share, setShare] = React.useState(sharing);
   React.useEffect(() => setShare(sharing), [sharing]);
   const backup = () => {
-    const url = URL.createObjectURL(exportBackup());
+    const file = exportBackup(); if (!file) return;
+    const url = URL.createObjectURL(file);
     const a = document.createElement("a"); a.href = url; a.download = `evently-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     toast.success("Backup downloaded", "Store it somewhere safe — it contains client and financial data.");

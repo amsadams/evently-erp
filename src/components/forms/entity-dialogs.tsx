@@ -51,11 +51,11 @@ export function QuickCreateHost() {
       { name: "guests", label: "Guests", type: "number", min: 1 }, { name: "budget", label: "Budget", type: "money" },
       { name: "temperature", label: "Temperature", type: "select", required: true, options: [{ value: "Hot", label: "🔥 Hot – ready to book" }, { value: "Warm", label: "Warm – interested" }, { value: "Cold", label: "Cold – early / unresponsive" }] },
       { name: "ownerId", label: "Lead owner (earns the incentive)", type: "select", required: true, options: opt(db.users.filter((u) => u.active)) },
-      { name: "followUpAt", label: "Follow-up on", type: "date" }, { name: "notes", label: "Requirements / notes", type: "textarea" },
+      { name: "followUpAt", label: "Follow-up on", type: "date" }, { name: "followUpTime", label: "Follow-up time", type: "time", hint: `Sets the reminder. Blank uses ${db.settings.reminders.defaultFollowUpTime}.` }, { name: "notes", label: "Requirements / notes", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={l ? "Edit lead" : "Capture lead"} schema={leadSchema} fields={fields} submitLabel={l ? "Save" : "Add lead"}
-      defaultValues={{ name: l?.name ?? "", phone: l?.phone ?? "", email: l?.email ?? "", source: l?.source ?? "Referral", eventTypeId: l?.eventTypeId ?? db.eventTypes[0]?.id, expectedDate: l?.expectedDate ?? toISODate(addDays(new Date(), 60)), guests: l?.guests ?? 100, budget: l?.budget ?? 0, followUpAt: l?.followUpAt ?? "", notes: l?.notes ?? "", temperature: l?.temperature ?? "Warm", ownerId: l?.ownerId ?? user.id }}
-      onSubmit={(v: any) => { saveLead({ ...v, id: l?.id, followUpAt: v.followUpAt || undefined }); toast.success(l ? "Lead updated" : "Lead captured", v.name); }} />;
+      defaultValues={{ name: l?.name ?? "", phone: l?.phone ?? "", email: l?.email ?? "", source: l?.source ?? "Referral", eventTypeId: l?.eventTypeId ?? db.eventTypes[0]?.id, expectedDate: l?.expectedDate ?? toISODate(addDays(new Date(), 60)), guests: l?.guests ?? 100, budget: l?.budget ?? 0, followUpAt: l?.followUpAt ?? "", followUpTime: l?.followUpTime ?? "", notes: l?.notes ?? "", temperature: l?.temperature ?? "Warm", ownerId: l?.ownerId ?? user.id }}
+      onSubmit={(v: any) => { saveLead({ ...v, id: l?.id, followUpAt: v.followUpAt || undefined, followUpTime: v.followUpTime || undefined }); toast.success(l ? "Lead updated" : "Lead captured", v.name); }} />;
   }
   if (kind === "task") {
     const t = db.tasks.find((x) => x.id === id);
@@ -65,13 +65,14 @@ export function QuickCreateHost() {
       { name: "status", label: "Status", type: "select", required: true, options: ["To Do", "Planning", "Ongoing", "Completed", "Cancelled", "Archived"].map((p) => ({ value: p, label: p })) },
       { name: "assigneeId", label: "Assignee", type: "select", required: true, options: opt(db.users) },
       { name: "eventId", label: "Event (optional)", type: "select", options: db.events.map((e) => ({ value: e.id, label: `${e.ref} · ${e.title}` })) },
+      { name: "vendorId", label: "Vendor (optional)", type: "select", options: opt(db.vendors.filter((v) => v.status !== "Archived" || v.id === t?.vendorId)) },
       { name: "departmentId", label: "Department", type: "select", options: opt(db.departments.filter((d) => d.active)) },
       { name: "start", label: "Start date", type: "date" }, { name: "due", label: "Due date", type: "date" }, { name: "reminderDays", label: "Remind days before", type: "number", min: 0 },
       { name: "description", label: "Description", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={t ? "Edit task" : "New task"} schema={taskSchema} fields={fields} size="lg" submitLabel={t ? "Save task" : "Create task"}
-      defaultValues={{ title: t?.title ?? "", kind: t?.kind ?? "task", priority: t?.priority ?? "Medium", status: t?.status ?? "To Do", assigneeId: t?.assigneeId ?? user.id, eventId: t?.eventId ?? (preset?.eventId as string) ?? "", departmentId: t?.departmentId ?? "", start: t?.start ?? "", due: t?.due ?? (preset?.due as string) ?? "", reminderDays: t?.reminderDays ?? 1, description: t?.description ?? "" }}
-      onSubmit={(v: any) => { saveTask({ ...v, id: t?.id, eventId: v.eventId || undefined, departmentId: v.departmentId || undefined, start: v.start || undefined, due: v.due || undefined }); toast.success(t ? "Task updated" : "Task created", v.title); }} />;
+      defaultValues={{ title: t?.title ?? "", kind: t?.kind ?? "task", priority: t?.priority ?? "Medium", status: t?.status ?? "To Do", assigneeId: t?.assigneeId ?? user.id, eventId: t?.eventId ?? (preset?.eventId as string) ?? "", vendorId: t?.vendorId ?? (preset?.vendorId as string) ?? "", departmentId: t?.departmentId ?? "", start: t?.start ?? "", due: t?.due ?? (preset?.due as string) ?? "", reminderDays: t?.reminderDays ?? 1, description: t?.description ?? "" }}
+      onSubmit={(v: any) => { saveTask({ ...v, id: t?.id, eventId: v.eventId || undefined, vendorId: v.vendorId || undefined, departmentId: v.departmentId || undefined, start: v.start || undefined, due: v.due || undefined }); toast.success(t ? "Task updated" : "Task created", v.title); }} />;
   }
   if (kind === "expense") {
     const fields: FieldDef[] = [
@@ -114,9 +115,10 @@ export function QuickCreateHost() {
       { name: "name", label: "Item name", required: true }, { name: "sku", label: "SKU", required: true }, { name: "category", label: "Category", required: true }, { name: "unit", label: "Unit", required: true },
       { name: "total", label: "Total quantity", type: "number", min: 0 }, { name: "reorderLevel", label: "Reorder level", type: "number", min: 0 }, { name: "location", label: "Storage location", required: true },
       { name: "rental", label: "Rental item (cost charged on dispatch)", type: "checkbox" }, { name: "rentalRate", label: "Rental rate / unit / day", type: "money" },
+      { name: "storeListed", label: "List in the public rental store", type: "checkbox" }, { name: "description", label: "Store description", type: "textarea" },
     ];
     return <FormDialog open={open} onOpenChange={close} title={i ? "Edit item" : "New inventory item"} schema={inventorySchema} fields={fields} submitLabel={i ? "Save" : "Add item"}
-      defaultValues={{ name: i?.name ?? "", sku: i?.sku ?? "", category: i?.category ?? "General", unit: i?.unit ?? "pcs", total: i?.total ?? 0, reorderLevel: i?.reorderLevel ?? 0, location: i?.location ?? "Mumbai Warehouse A", rental: i?.rental ?? false, rentalRate: i?.rentalRate ?? 0 }}
+      defaultValues={{ name: i?.name ?? "", sku: i?.sku ?? "", category: i?.category ?? "General", unit: i?.unit ?? "pcs", total: i?.total ?? 0, reorderLevel: i?.reorderLevel ?? 0, location: i?.location ?? "Mumbai Warehouse A", rental: i?.rental ?? false, rentalRate: i?.rentalRate ?? 0, description: i?.description ?? "", storeListed: i?.storeListed ?? false }}
       onSubmit={(v: any) => { saveInventoryItem({ ...v, id: i?.id }); toast.success(i ? "Item updated" : "Item added", v.name); }} />;
   }
   if (kind === "department") {

@@ -117,6 +117,7 @@ const STATUS_TONE: Record<string, Tone> = {
   Draft: "neutral", Sent: "info", "Awaiting Confirmation": "warning", Revised: "warning", Approved: "success", Ordered: "primary", "Partially Completed": "warning",
   "Internal Review": "warning", Rejected: "danger", Expired: "danger", Converted: "success", Issued: "info", "Partially Paid": "warning", Paid: "success", Overdue: "danger", Void: "neutral",
   Pending: "warning", Disputed: "danger", "To Do": "neutral", Ongoing: "warning", Archived: "neutral", Active: "success", "Low": "neutral", Medium: "info", High: "warning", Critical: "danger",
+  Out: "warning", Returned: "neutral",
   New: "info", Contacted: "primary", Proposal: "warning", Negotiation: "warning", Won: "success", Lost: "danger",
   Present: "success", Late: "warning", "Half day": "warning", Absent: "danger", Leave: "neutral", "On site": "info", Scheduled: "info", "No show": "danger",
   Accepted: "success", Declined: "danger", Maybe: "warning", Hot: "danger", Warm: "warning", Cold: "info", "Changes requested": "warning", Revoked: "neutral",

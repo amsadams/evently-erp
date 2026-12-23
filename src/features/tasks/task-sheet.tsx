@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
-import { Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Paperclip, Pencil, Plus, Trash2, Phone, Store } from "lucide-react";
 import { useDB } from "@/stores/db";
 import { openEdit } from "@/stores/ui";
 import { useCurrentUser } from "@/hooks/use-app";
@@ -23,6 +24,9 @@ export function TaskSheet({ id, onClose }: { id: string | null; onClose: () => v
   const w = can("tasks.write");
   const blocked = isBlocked(t, db.tasks as Task[]);
   const deps = db.tasks.filter((x) => x.id !== t.id && x.status !== "Archived");
+  const vendor = db.vendors.find((v) => v.id === t.vendorId);
+  // No vendor picked on the task: show who is contracted for the same event and department.
+  const contracted = vendor ? [] : [...new Set(db.assignments.filter((a) => a.eventId === t.eventId && a.departmentId === t.departmentId && a.status !== "Cancelled").map((a) => a.vendorId))].map((id) => db.vendors.find((v) => v.id === id)).filter((v) => !!v);
   const done = t.checklist.filter((c) => c.done).length;
 
   return (
@@ -32,6 +36,15 @@ export function TaskSheet({ id, onClose }: { id: string | null; onClose: () => v
         <div className="flex flex-wrap items-center gap-2"><StatusBadge status={t.status} /><StatusBadge status={t.priority} />{isOverdue(t) && <Badge tone="danger">Overdue</Badge>}{blocked && <Badge tone="warning">Blocked by dependency</Badge>}<span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><Avatar name={db.users.find((u) => u.id === t.assigneeId)?.name ?? "?"} className="h-6 w-6 text-[10px]" />{db.users.find((u) => u.id === t.assigneeId)?.name}</span></div>
         {blocked && <Alert tone="warning">Waiting on: {t.dependsOn.map((d) => db.tasks.find((x) => x.id === d)?.title).filter(Boolean).join(", ")}. This task cannot start or complete until those are done.</Alert>}
         <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted">Start</p><p className="font-medium">{fmtDate(t.start)}</p></div><div><p className="text-xs text-muted">Due</p><p className={cn("font-medium", isOverdue(t) && "text-danger")}>{fmtDate(t.due)}</p></div></div>
+        <div className="rounded-lg border border-line p-3">
+          <p className="flex items-center gap-1.5 text-xs text-muted"><Store className="h-3.5 w-3.5" />Vendor</p>
+          {(vendor ? [vendor] : contracted).map((v) => (
+            <div key={v.id} className="mt-1 flex items-center justify-between gap-2">
+              <Link href={`/vendors/${v.id}`} onClick={onClose} className="min-w-0 text-sm font-semibold hover:text-primary"><span className="block truncate">{v.name}</span><span className="block text-xs font-normal text-muted">{v.contacts[0]?.name ? `${v.contacts[0].name}, ` : ""}{v.city}{!vendor && " (contracted for this event)"}</span></Link>
+              {v.phone && <a href={`tel:${v.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${v.name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line hover:bg-subtle"><Phone className="h-4 w-4" /></a>}
+            </div>))}
+          {!vendor && contracted.length === 0 && <p className="mt-1 text-sm text-muted">No vendor on this task.{w && <> <button className="font-medium text-primary hover:underline" onClick={() => { onClose(); openEdit("task", t.id); }}>Add one</button></>}</p>}
+        </div>
         {t.description && <p className="rounded-lg bg-canvas p-3 text-sm text-muted">{t.description}</p>}
         {w && <Field label="Status"><Select value={t.status} onChange={(e) => { const r = setTaskStatus(t.id, e.target.value as Task["status"]); if (!r.ok) toast.error("Cannot change status", r.error); else toast.success("Status updated", t.eventId ? "Event timeline updated." : undefined); }}>{TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></Field>}
 

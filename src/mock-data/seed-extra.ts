@@ -1,6 +1,6 @@
 import { addDays, format, getDay } from "date-fns";
 import type {
-  AttendanceRecord, Credential, DB, EventFeedback, Guest, IncentiveEntry, IncentiveRule, LeadTemperature, Meeting, PermissionCode, PriceList, RunItem, Venue,
+  AttendanceRecord, RentalBooking, Credential, DB, EventFeedback, Guest, IncentiveEntry, IncentiveRule, LeadTemperature, Meeting, PermissionCode, PriceList, RunItem, Venue,
 } from "@/types";
 import { upgradeSettings } from "./defaults";
 
@@ -24,6 +24,14 @@ const EXTRA_PERMS: Record<string, PermissionCode[]> = {
   r_admin: ["staff.manage", "attendance.manage", "incentives.manage"],
   r_manager: ["staff.manage", "attendance.manage", "incentives.manage"],
   r_finance: ["incentives.manage"],
+};
+
+const STORE_COPY: Record<string, string> = {
+  in1: "Stackable gold banquet chair with a cushioned seat. Covers and sashes on request.", in2: "Seats ten. Folding legs, supplied with a white floor-length cloth.",
+  in3: "Compact RGBW wash light for walls, stages and trees. Runs from a 5 A socket.", in4: "Beam and spot moving head with colour and gobo wheels. DMX controlled.",
+  in5: "UHF handheld microphone with receiver. Fresh batteries included.", in6: "Freestanding gold arch, ready to dress with flowers or fabric.",
+  in9: "Three-metre aluminium box truss with connectors, for lighting and banners.", in12: "Gold candle stand for aisles and tables. Candles billed separately.",
+  in8: "Three-seater, two armchairs and a coffee table in neutral upholstery.", in10: "Silent diesel set with changeover panel. Fuel and operator billed separately.", in11: "Indoor P3 panel, 500 × 500 mm. Includes frames, cabling and processor.",
 };
 
 /** Adds the v2 entities (staff security, attendance, incentives, meetings, pricing, masters…) to a seed or upgraded dataset. */
@@ -153,5 +161,28 @@ export function extendSeed(db: DB): DB {
     { id: "fb2", eventId: "e10", token: "fbk-demo-helix-2026", createdAt: at(-35, 10, 0), expiresAt: at(-5, 10, 0) },
   ] satisfies EventFeedback[];
   db.dashboardLayouts ??= {};
+
+  // v3: numbering, storefront copy, vendor links on tasks, structured minutes, rental bookings
+  if (!db.settings.numbering.some((n) => n.key === "rental")) db.settings.numbering.push({ key: "rental", label: "Rental booking", prefix: "RB/2026-27/", next: 4, padding: 4 });
+  for (const i of db.inventory) { i.description ??= STORE_COPY[i.id] ?? ""; i.storeListed ??= i.rental; }
+  const firstRun = !db.rentalBookings;
+  db.rentalBookings ??= !db.inventory.some((i) => i.id === "in1") ? [] : ([
+    ["Blue Lotus Events", "Farah Khan", [["in1", 150], ["in2", 15]], 6, 7, "Confirmed", "Loading dock opens at 8 am."],
+    ["Kala Mandir Trust", "Suresh Pillai", [["in8", 4]], 12, 13, "New", "Need ivory covers if possible."],
+    ["Northgate Hospitality", "Imran Sheikh", [["in10", 1], ["in11", 12]], -9, -7, "Returned", ""],
+  ] as const).map(([company, contactName, lines, from, to, status, note], i): RentalBooking => ({
+    id: `rb${i + 1}`, ref: `RB/2026-27/000${i + 1}`, requestId: `seed-${i + 1}`, status, from: d(from), to: d(to), company, contactName, phone: `+91 98200 4${i}21${i}`, email: "", deliveryAddress: "Mumbai", note, staffNote: "",
+    lines: lines.map(([itemId, qty]) => { const it = db.inventory.find((x) => x.id === itemId); return { itemId, qty, name: it?.name ?? "", unit: it?.unit ?? "pcs", rate: it?.rentalRate ?? 0 }; }),
+    createdAt: at(from - 5, 11, 0), via: "store",
+  }));
+  if (firstRun) {
+    // Suggest the vendor already contracted for the same event and department.
+    for (const t of db.tasks) if (!t.vendorId && t.eventId && t.departmentId) t.vendorId = db.assignments.find((a) => a.eventId === t.eventId && a.departmentId === t.departmentId && a.status !== "Cancelled")?.vendorId;
+    const m = db.meetings.find((x) => x.id === "mt5");
+    if (m && !m.record) m.record = {
+      presentIds: [...m.attendeeIds], guests: "Kunal Shah (NovaPhone), Ritika Bose (NovaPhone)", discussion: m.minutes || "Reviewed the launch show concept.",
+      decisions: ["Keep the 40 ft LED backdrop", "Move the reveal to 7:30 pm"], actions: [{ id: "ma1", text: "Send revised stage design", ownerId: "u3", due: d(2) }], version: 1, updatedAt: at(-3, 16, 0), updatedBy: "u3",
+    };
+  }
   return db;
 }
