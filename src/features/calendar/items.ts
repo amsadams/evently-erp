@@ -50,6 +50,7 @@ export function buildCalendarItems(db: DB): CalItem[] {
     }
   }
   for (const c of db.communications.filter((c) => c.followUpAt)) out.push({ id: `c-${c.id}`, kind: "reminder", title: `Follow-up: ${db.clients.find((x) => x.id === c.clientId)?.name}`, sub: c.summary.slice(0, 50), start: c.followUpAt!, end: c.followUpAt!, href: `/clients/${c.clientId}` });
+  for (const l of db.leads) if (l.followUpAt && !["Won", "Lost"].includes(l.stage)) out.push({ id: `lf-${l.id}`, kind: "reminder", title: `Follow up: ${l.name}`, sub: `${l.temperature ?? "Warm"} lead`, start: l.followUpAt, end: l.followUpAt, time: l.followUpTime || undefined, href: "/leads", coordinatorId: l.ownerId });
   for (const i of db.invoices) {
     if (i.status === "Issued" && i.type !== "Credit Note" && invoiceBalance(db, i) > 0) { const e = db.events.find((x) => x.id === i.eventId); out.push({ id: `i-${i.id}`, kind: "payment", title: `Receive ${i.ref}`, sub: db.clients.find((c) => c.id === i.clientId)?.name, start: i.dueDate, end: i.dueDate, href: "/invoices", eventId: i.eventId, coordinatorId: e?.coordinatorId }); }
   }

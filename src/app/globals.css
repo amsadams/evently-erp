@@ -123,11 +123,12 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 
-@keyframes fade-in { from { opacity: 0.001; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0.001; } to { opacity: 1; } }
 @keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-.animate-fade { animation: fade-in 0.18s ease-out both; }
+/* Only scale here: centring comes from the translate utilities, repeating it shifted dialogs while opening. */
+@keyframes pop-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+.animate-fade { animation: fade-in 0.18s ease-out; }
 .animate-overlay { animation: overlay-in 0.15s ease-out; }
 .animate-sheet { animation: sheet-in 0.2s ease-out; }
 .animate-pop { animation: pop-in 0.16s ease-out; }
@@ -144,4 +145,7 @@ body {
 }
 
 /* Grid/flex children must be allowed to shrink below their content width (prevents horizontal page scroll on phones). */
-main .grid > *, main .flex > * { min-width: 0; }
+@layer base {
+  /* Must stay in a layer: unlayered rules beat every utility and would cancel min-w-* classes (search boxes collapsed). */
+  main .grid > *, main .flex > * { min-width: 0; }
+}

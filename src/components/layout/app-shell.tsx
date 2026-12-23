@@ -7,12 +7,13 @@ import {
   FileSignature, Store, Boxes, MoreHorizontal, CalendarClock, MapPinCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useDB, hydrateDB, mutate } from "@/stores/db";
+import { STORAGE_KEY, useDB, hydrateDB } from "@/stores/db";
 import { useSession } from "@/stores/session";
 import { useUI, openCreate } from "@/stores/ui";
-import { can, ROUTE_PERMISSIONS } from "@/lib/permissions";
+import { can, CREATE_PERMISSIONS, ROUTE_PERMISSIONS } from "@/lib/permissions";
+import { useCurrentUser } from "@/hooks/use-app";
 import { initTheme, useTheme } from "@/lib/theme";
-import { syncAlerts } from "@/services/ops";
+import { syncAlerts, syncReminders } from "@/services/ops";
 import { logout } from "@/services/auth";
 import { applyUpdate, registerServiceWorker, showLocalNotification, notificationPermission, type BeforeInstallPromptEvent } from "@/lib/pwa/client";
 import { Avatar, Button, EmptyState, Skeleton } from "@/components/ui/primitives";
@@ -48,7 +49,7 @@ function useGate(pathname: string) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
-    if (currentUserId !== session!.userId) mutate((d) => { d.currentUserId = session!.userId; });
+    if (currentUserId !== session!.userId) useDB.setState({ currentUserId: session!.userId });
     const mustChange = credentials.find((c) => c.userId === session!.userId)?.mustChange;
     if (mustChange && !pathname.startsWith("/account")) router.replace("/account?force=1");
   }, [hydrated, loaded, valid, session, user, currentUserId, credentials, pathname, router, timeoutMin]);
@@ -66,7 +67,7 @@ function useGate(pathname: string) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === "evently-session" && !e.newValue) { useSession.getState().load(); router.replace("/login"); }
       // Another tab (or a client response applied on this device) changed the data: reload it so this tab never overwrites newer data.
-      if (e.key === "evently-erp-demo-v2" && e.newValue) hydrateDB();
+      if (e.key === STORAGE_KEY && e.newValue) hydrateDB();
     };
     window.addEventListener("storage", onStorage);
     return () => { evs.forEach((e) => window.removeEventListener(e, touch)); clearInterval(iv); window.removeEventListener("storage", onStorage); };
@@ -100,15 +101,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { unsub(); clearTimeout(t); };
   }, [ready]);
 
+  // Timed reminders: checked twice a minute and whenever the app comes back to the front.
+  React.useEffect(() => {
+    if (!ready) return;
+    const run = () => { if (document.visibilityState === "visible" || notificationPermission() === "granted") syncReminders(); };
+    run();
+    const t = setInterval(run, 30_000);
+    document.addEventListener("visibilitychange", run);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", run); };
+  }, [ready]);
+
   React.useEffect(() => {
     const h = (e: Event) => {
       const n = (e as CustomEvent<AppNotification>).detail;
       if (notificationPermission() === "granted" && document.visibilityState !== "visible") void showLocalNotification(n.title, n.body, n.link);
+      else if (n.dedupeKey?.startsWith("rem:")) toast.info(n.title, n.body);
     };
     const denied = (e: Event) => toast.error("Not allowed", String((e as CustomEvent<string>).detail));
+    const storage = () => toast.error("Changes could not be saved", "This device's storage is full or blocked. Download a backup from Settings → Data & links, then free some space.");
+    window.addEventListener("erp:storage-error", storage);
     window.addEventListener("erp:notification", h);
     window.addEventListener("erp:denied", denied);
-    return () => { window.removeEventListener("erp:notification", h); window.removeEventListener("erp:denied", denied); };
+    return () => { window.removeEventListener("erp:storage-error", storage); window.removeEventListener("erp:notification", h); window.removeEventListener("erp:denied", denied); };
   }, []);
 
   const allowed = React.useMemo(() => {
@@ -223,8 +237,15 @@ function ThemeToggle() {
   );
 }
 
+/** Hides quick-create entries the signed-in role can't use. */
+function useMayCreate() {
+  const { can: allowed } = useCurrentUser();
+  return (i: { need?: string }) => !i.need || allowed(CREATE_PERMISSIONS[i.need]);
+}
+
 function Topbar({ pathname, unread, userName, roleName }: { pathname: string; unread: number; userName: string; roleName: string }) {
   const crumbs = useCrumbs(pathname);
+  const mayCreate = useMayCreate();
   const router = useRouter();
   const settings = useDB((s) => s.settings);
   const mode = useTheme((s) => s.mode);
@@ -255,16 +276,16 @@ function Topbar({ pathname, unread, userName, roleName }: { pathname: string; un
       <Button variant="ghost" size="icon" className="shrink-0 md:hidden" aria-label="Search" onClick={() => useUI.setState({ commandOpen: true })}><Search className="h-[18px] w-[18px]" /></Button>
       <ActionMenu align="end" trigger={<Button size="sm" aria-label="Quick create" className="shrink-0 max-md:hidden"><Plus className="h-4 w-4" /><span className="hidden lg:inline">Create</span></Button>}
         items={[
-          { label: "New event", icon: <Briefcase className="h-4 w-4" />, onSelect: () => router.push("/events/new") },
-          { label: "New lead", icon: <Funnel className="h-4 w-4" />, onSelect: () => openCreate("lead") },
-          { label: "New client", icon: <Users className="h-4 w-4" />, onSelect: () => openCreate("client") },
-          { label: "Schedule meeting", icon: <CalendarClock className="h-4 w-4" />, onSelect: () => router.push("/meetings?new=1") },
-          { label: "New task", icon: <CheckSquare className="h-4 w-4" />, onSelect: () => openCreate("task") },
-          { label: "New quotation", icon: <FileSignature className="h-4 w-4" />, onSelect: () => openCreate("quotation") },
-          { label: "Record expense", icon: <Wallet className="h-4 w-4" />, onSelect: () => openCreate("expense") },
-          { label: "New vendor", icon: <Store className="h-4 w-4" />, onSelect: () => openCreate("vendor") },
-          { label: "New inventory item", icon: <Boxes className="h-4 w-4" />, onSelect: () => openCreate("inventory") },
-        ]} />
+          { label: "New event", need: "event", icon: <Briefcase className="h-4 w-4" />, onSelect: () => router.push("/events/new") },
+          { label: "New lead", need: "lead", icon: <Funnel className="h-4 w-4" />, onSelect: () => openCreate("lead") },
+          { label: "New client", need: "client", icon: <Users className="h-4 w-4" />, onSelect: () => openCreate("client") },
+          { label: "Schedule meeting", need: "meeting", icon: <CalendarClock className="h-4 w-4" />, onSelect: () => router.push("/meetings?new=1") },
+          { label: "New task", need: "task", icon: <CheckSquare className="h-4 w-4" />, onSelect: () => openCreate("task") },
+          { label: "New quotation", need: "quotation", icon: <FileSignature className="h-4 w-4" />, onSelect: () => openCreate("quotation") },
+          { label: "Record expense", need: "expense", icon: <Wallet className="h-4 w-4" />, onSelect: () => openCreate("expense") },
+          { label: "New vendor", need: "vendor", icon: <Store className="h-4 w-4" />, onSelect: () => openCreate("vendor") },
+          { label: "New inventory item", need: "inventory", icon: <Boxes className="h-4 w-4" />, onSelect: () => openCreate("inventory") },
+        ].filter(mayCreate)} />
       <ThemeToggle />
       <Button variant="ghost" size="icon" className="relative shrink-0" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} onClick={() => useUI.setState({ notifOpen: true })}>
         <Bell className="h-[18px] w-[18px]" />
@@ -285,6 +306,7 @@ function Topbar({ pathname, unread, userName, roleName }: { pathname: string; un
 }
 
 function MobileNav({ pathname, unread }: { pathname: string; unread: number }) {
+  const mayCreate = useMayCreate();
   const router = useRouter();
   return (
     <nav aria-label="Mobile" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -293,14 +315,14 @@ function MobileNav({ pathname, unread }: { pathname: string; unread: number }) {
         <li className="flex justify-center">
           <ActionMenu align="start" trigger={<button aria-label="Quick create" className="-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-fg shadow-lg"><Plus className="h-6 w-6" /></button>}
             items={[
-              { label: "New event", onSelect: () => router.push("/events/new") },
-              { label: "New lead", onSelect: () => openCreate("lead") },
-              { label: "Schedule meeting", onSelect: () => router.push("/meetings?new=1") },
-              { label: "New task", onSelect: () => openCreate("task") },
-              { label: "New client", onSelect: () => openCreate("client") },
-              { label: "Record expense", onSelect: () => openCreate("expense") },
+              { label: "New event", need: "event", onSelect: () => router.push("/events/new") },
+              { label: "New lead", need: "lead", onSelect: () => openCreate("lead") },
+              { label: "Schedule meeting", need: "meeting", onSelect: () => router.push("/meetings?new=1") },
+              { label: "New task", need: "task", onSelect: () => openCreate("task") },
+              { label: "New client", need: "client", onSelect: () => openCreate("client") },
+              { label: "Record expense", need: "expense", onSelect: () => openCreate("expense") },
               { label: "Check in / out", onSelect: () => router.push("/attendance") },
-            ]} />
+            ].filter(mayCreate)} />
         </li>
         <MobTab item={MOBILE_PRIMARY[2]} active={pathname.startsWith("/events")} />
         <li>

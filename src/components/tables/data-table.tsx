@@ -7,8 +7,18 @@ import { Button, Card, EmptyState, Input, Select } from "@/components/ui/primiti
 
 export interface FilterDef<T> { key: string; label: string; options: string[]; get: (row: T) => string }
 
+/** Stable default: a new [] per render would rebuild the rows and re-render forever. */
+const NO_FILTERS: never[] = [];
+
+/** CSV cell, neutralising values a spreadsheet would run as a formula (public forms feed these exports). */
+function csvCell(v: unknown) {
+  const raw = String(v ?? "");
+  const s = typeof v === "string" && /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
+  return '"' + s.replaceAll('"', '""') + '"';
+}
+
 export function DataTable<T>({
-  data, columns, searchPlaceholder = "Search…", filters = [], onRowClick, pageSize = 10, empty, toolbar, csvName, searchText, initialSort,
+  data, columns, searchPlaceholder = "Search…", filters = NO_FILTERS, onRowClick, pageSize = 10, empty, toolbar, csvName, searchText, initialSort,
 }: {
   data: T[]; columns: ColumnDef<T, unknown>[]; searchPlaceholder?: string; filters?: FilterDef<T>[]; onRowClick?: (row: T) => void; pageSize?: number;
   empty?: { title: string; description?: string; action?: React.ReactNode }; toolbar?: React.ReactNode; csvName?: string; searchText?: (row: T) => string; initialSort?: SortingState;
@@ -29,7 +39,7 @@ export function DataTable<T>({
 
   const table = useReactTable({
     data: rows, columns, state: { sorting }, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(), getFilteredRowModel: getFilteredRowModel(), initialState: { pagination: { pageSize } },
+    getPaginationRowModel: getPaginationRowModel(), getFilteredRowModel: getFilteredRowModel(), autoResetPageIndex: false, initialState: { pagination: { pageSize } },
   });
   React.useEffect(() => { table.setPageIndex(0); }, [q, active, table]);
 
@@ -38,25 +48,26 @@ export function DataTable<T>({
     const cols = columns.filter((c) => (c as { accessorKey?: string; accessorFn?: unknown }).accessorKey || (c as { accessorFn?: unknown }).accessorFn);
     const header = cols.map((c) => String(typeof c.header === "string" ? c.header : (c as { accessorKey?: string }).accessorKey));
     const body = table.getSortedRowModel().rows.map((r) => cols.map((c) => {
-      const v = r.getValue((c as { id?: string; accessorKey?: string }).id ?? (c as { accessorKey: string }).accessorKey);
-      return `"${String(v ?? "").replace(/"/g, '""')}"`;
+      return csvCell(r.getValue((c as { id?: string; accessorKey?: string }).id ?? (c as { accessorKey: string }).accessorKey));
     }).join(","));
-    const blob = new Blob([[header.join(","), ...body].join("\n")], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([[header.map(csvCell).join(","), ...body].join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = `${csvName ?? "export"}.csv`; a.click(); URL.revokeObjectURL(url);
   };
 
   const pageCount = table.getPageCount();
   const pi = table.getState().pagination.pageIndex;
+  // Rows can shrink (deleted, archived, filtered elsewhere): never stay on a page that no longer exists.
+  React.useEffect(() => { if (pi > 0 && pi >= pageCount) table.setPageIndex(Math.max(0, pageCount - 1)); }, [pi, pageCount, table]);
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-        <div className="relative min-w-[12rem] flex-1 sm:max-w-xs">
+        <div className="relative w-full lg:w-72 lg:shrink-0">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input aria-label="Search table" placeholder={searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
         </div>
         {filters.map((f) => (
-          <Select key={f.key} aria-label={f.label} className="w-auto min-w-[8.5rem]" value={active[f.key] ?? ""} onChange={(e) => setActive((a) => ({ ...a, [f.key]: e.target.value }))}>
+          <Select key={f.key} aria-label={f.label} className="w-auto min-w-[8.5rem] flex-1 sm:flex-none" value={active[f.key] ?? ""} onChange={(e) => setActive((a) => ({ ...a, [f.key]: e.target.value }))}>
             <option value="">{f.label}: All</option>
             {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
           </Select>

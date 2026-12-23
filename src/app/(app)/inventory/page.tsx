@@ -1,6 +1,8 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { addDays, eachDayOfInterval, format } from "date-fns";
 import { z } from "zod";
@@ -18,14 +20,19 @@ import { Modal, Sheet, TabPanel, TabsRoot, toast } from "@/components/ui/overlay
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Select, Stat } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { AllocateDialog } from "@/features/events/inventory-tab";
+import { BookingsTab } from "@/features/store/bookings-tab";
+import { ListingTab } from "@/features/store/listing-tab";
 import type { DB, InventoryItem } from "@/types";
 import { cn } from "@/lib/utils";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export default function InventoryPage() {
+function Inventory() {
   const db = useDB() as unknown as DB;
   const { can } = useCurrentUser();
-  const [tab, setTab] = React.useState("stock");
+  const router = useRouter();
+  const tab = useSearchParams().get("tab") ?? "stock";
+  const setTab = (t: string) => router.replace(`/inventory?tab=${t}`, { scroll: false });
+  const newBookings = db.rentalBookings.filter((b) => b.status === "New").length;
   const [hist, setHist] = React.useState<InventoryItem | null>(null);
   const [adj, setAdj] = React.useState<InventoryItem | null>(null);
   const [alloc, setAlloc] = React.useState(false);
@@ -58,10 +65,12 @@ export default function InventoryPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Items" value={db.inventory.length} /><Stat label="Units out in field" value={rows.reduce((a, r) => a + r.dispatched, 0)} /><Stat label="Reorder alerts" value={low.length} tone={low.length ? "warning" : undefined} /><Stat label="Conflicts" value={conflicts.length} tone={conflicts.length ? "danger" : undefined} />
       </div>
-      {conflicts.map((c, i) => <Alert key={i} tone={c.severity === "critical" ? "danger" : "warning"} className="mb-2">{c.message}{c.eventId && <> — <Link className="font-medium underline" href={`/events/${c.eventId}?tab=inventory`}>Open event</Link></>}</Alert>)}
-      <TabsRoot value={tab} onValueChange={setTab} className="mt-3" tabs={[{ value: "stock", label: "Stock", count: rows.length }, { value: "calendar", label: "Availability calendar" }, { value: "movements", label: "Movement history", count: db.movements.length }, { value: "events", label: "By event" }]}>
+      {!["bookings", "store"].includes(tab) && conflicts.map((c, i) => <Alert key={i} tone={c.severity === "critical" ? "danger" : "warning"} className="mb-2">{c.message}{c.eventId && <> — <Link className="font-medium underline" href={`/events/${c.eventId}?tab=inventory`}>Open event</Link></>}</Alert>)}
+      <TabsRoot value={tab} onValueChange={setTab} className="mt-3" tabs={[{ value: "stock", label: "Stock", count: rows.length }, { value: "bookings", label: "Rental bookings", count: newBookings }, { value: "store", label: "Store listing" }, { value: "calendar", label: "Availability calendar" }, { value: "movements", label: "Movement history", count: db.movements.length }, { value: "events", label: "By event" }]}>
         <TabPanel value="stock"><DataTable data={rows} columns={cols} csvName="inventory" searchText={(i) => `${i.name} ${i.sku} ${i.category}`} pageSize={12}
           filters={[{ key: "cat", label: "Category", options: [...new Set(db.inventory.map((i) => i.category))], get: (i) => i.category }, { key: "loc", label: "Location", options: [...new Set(db.inventory.map((i) => i.location))], get: (i) => i.location }, { key: "rent", label: "Rental", options: ["Yes", "No"], get: (i) => (i.rental ? "Yes" : "No") }]} /></TabPanel>
+        <TabPanel value="bookings"><BookingsTab canWrite={w} /></TabPanel>
+        <TabPanel value="store"><ListingTab canWrite={w} admin={can("settings.manage")} /></TabPanel>
         <TabPanel value="calendar">
           <div className="mb-3 max-w-xs"><Field label="Item"><Select value={calItem} onChange={(e) => setCalItem(e.target.value)}>{db.inventory.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field></div>
           {item && (
@@ -102,6 +111,8 @@ export default function InventoryPage() {
     </>
   );
 }
+
+export default function InventoryPage() { return <Suspense><Inventory /></Suspense>; }
 
 function Modalish({ open, onClose, events, value, onChange }: { open: boolean; onClose: () => void; events: { id: string; ref: string; title: string }[]; value: string; onChange: (v: string) => void }) {
   const [step, setStep] = React.useState<'pick' | 'alloc'>('pick');

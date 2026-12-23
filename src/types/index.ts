@@ -79,7 +79,7 @@ export const LEAD_STAGES: LeadStage[] = ["New", "Contacted", "Proposal", "Negoti
 export interface Lead {
   id: ID; name: string; phone: string; email: string; source: string; eventTypeId: ID;
   expectedDate: ISODate; budget: Money; guests: number; stage: LeadStage;
-  followUpAt?: ISODate; notes: string; clientId?: ID; eventId?: ID; createdAt: ISODateTime;
+  followUpAt?: ISODate; followUpTime?: string; notes: string; clientId?: ID; eventId?: ID; createdAt: ISODateTime;
   temperature?: LeadTemperature; ownerId?: ID; lostReason?: string; convertedAt?: ISODateTime;
 }
 export type LeadTemperature = "Hot" | "Warm" | "Cold";
@@ -222,7 +222,7 @@ export type TaskStatus = "To Do" | "Planning" | "Ongoing" | "Completed" | "Cance
 export const TASK_STATUSES: TaskStatus[] = ["To Do", "Planning", "Ongoing", "Completed", "Cancelled", "Archived"];
 export interface Task {
   id: ID; title: string; description: string; status: TaskStatus; priority: Priority; assigneeId: ID; departmentId?: ID;
-  eventId?: ID; start?: ISODate; due?: ISODate; reminderDays?: number; dependsOn: ID[];
+  eventId?: ID; vendorId?: ID; start?: ISODate; due?: ISODate; reminderDays?: number; dependsOn: ID[];
   checklist: { id: ID; text: string; done: boolean }[];
   comments: { id: ID; userId: ID; text: string; at: ISODateTime }[];
   attachments: string[]; history: { at: ISODateTime; text: string }[]; kind: "task" | "meeting" | "followup"; createdAt: ISODateTime;
@@ -232,6 +232,8 @@ export interface Task {
 export interface InventoryItem {
   id: ID; sku: string; name: string; category: string; unit: string; total: number; damaged: number; unavailable: number;
   reorderLevel: number; location: string; rental: boolean; rentalRate: Money; vendorId?: ID;
+  /** Storefront: compressed photo (data URL) or a path under /public, public description, and whether to list the item. */
+  image?: string; description?: string; storeListed?: boolean;
 }
 export interface StockAllocation {
   id: ID; eventId: ID; itemId: ID; required: number; reserved: number; dispatched: number; returned: number;
@@ -243,7 +245,7 @@ export interface StockMovement { id: ID; itemId: ID; eventId?: ID; type: Movemen
 /* ---------- System ---------- */
 export type Severity = "info" | "success" | "warning" | "critical";
 export type NotificationType =
-  | "event" | "task" | "quotation" | "vendor" | "payment" | "inventory" | "conflict" | "document" | "assignment" | "system" | "meeting" | "attendance" | "feedback";
+  | "event" | "task" | "quotation" | "vendor" | "payment" | "inventory" | "conflict" | "document" | "assignment" | "system" | "meeting" | "attendance" | "feedback" | "rental";
 export interface AppNotification {
   id: ID; type: NotificationType; severity: Severity; title: string; body: string; link?: string; at: ISODateTime; read: boolean; dedupeKey?: string;
 }
@@ -251,7 +253,7 @@ export interface AuditEntry { id: ID; at: ISODateTime; userId: ID; action: strin
 
 export type DocKind =
   | "Client Quotation" | "Vendor Requirement" | "Purchase / Work Order" | "Client Invoice" | "Payment Receipt"
-  | "Expense Report" | "Event Summary" | "Settlement Statement" | "Credit Note" | "Ledger Statement" | "Run of Show";
+  | "Expense Report" | "Event Summary" | "Settlement Statement" | "Credit Note" | "Ledger Statement" | "Run of Show" | "Meeting Minutes" | "Business Report";
 
 export interface DocSnapshot {
   kind?: DocKind; title: string; docLabel: string; ref: string; version: number; date: string; status: string;
@@ -276,6 +278,8 @@ export interface CompanySettings {
   docTemplates: DocTemplates;
   attendance: AttendanceSettings;
   security: SecuritySettings;
+  reminders: ReminderSettings;
+  store: StoreSettings;
   sharing: { quoteValidityDays: number; feedbackValidityDays: number; publicBaseUrl: string };
 }
 
@@ -290,6 +294,7 @@ export interface DB {
   credentials: Credential[]; attendance: AttendanceRecord[]; incentiveRules: IncentiveRule[]; incentives: IncentiveEntry[];
   meetings: Meeting[]; priceLists: PriceList[]; venues: Venue[]; guests: Guest[]; runOfShow: RunItem[]; feedback: EventFeedback[];
   dashboardLayouts: Record<ID, DashboardWidgetPref[]>;
+  rentalBookings: RentalBooking[];
 }
 
 /* ---------- Document designer ---------- */
@@ -300,7 +305,12 @@ export interface DocTemplate {
   density: "compact" | "comfortable"; paper: "a4" | "letter"; showLogo: boolean; showCompanyDetails: boolean; showBank: boolean; showTerms: boolean;
   showSignatures: boolean; showTaxBreakdown: boolean; showDisclaimer: boolean; showPageNumbers: boolean; titleOverride: string; footerText: string;
   watermark: string; sectionOrder: DocSection[];
+  /** Colours: an empty string follows the accent (or the standard ink for text). */
+  headerColor: string; headerTextColor: string; tableHeadColor: string; tableHeadTextColor: string; textColor: string;
+  titleAlign: DocAlign; bodyAlign: DocAlign; fontScale: "small" | "normal" | "large"; margins: "narrow" | "normal" | "wide";
+  orientation: "portrait" | "landscape"; hiddenColumns: string[];
 }
+export type DocAlign = "auto" | "left" | "center" | "right";
 export interface DocTemplates { base: DocTemplate; overrides: Partial<Record<DocKind, Partial<DocTemplate>>> }
 
 /* ---------- Staff, security & attendance ---------- */
@@ -330,6 +340,39 @@ export type MeetingStatus = "Scheduled" | "Completed" | "Cancelled" | "No show";
 export interface Meeting {
   id: ID; title: string; clientId?: ID; leadId?: ID; eventId?: ID; date: ISODate; start: string; end: string; mode: "In person" | "Video" | "Phone";
   location: string; attendeeIds: ID[]; agenda: string; status: MeetingStatus; outcome: string; minutes: string; followUpAt?: ISODate; createdAt: ISODateTime; createdBy: ID;
+  /** Minutes before the start to remind attendees; the company default applies when unset. */
+  reminderMins?: number[]; record?: MeetingMinutes;
+}
+
+/** One agreed action from a meeting; saving the minutes turns it into an assigned task. */
+export interface MinutesAction { id: ID; text: string; ownerId: ID; due?: ISODate; taskId?: ID }
+export interface MeetingMinutes {
+  presentIds: ID[]; guests: string; discussion: string; decisions: string[]; actions: MinutesAction[];
+  version: number; updatedAt: ISODateTime; updatedBy: ID;
+}
+
+/* ---------- Reminders ---------- */
+export interface ReminderSettings {
+  /** Minutes before a meeting starts. */
+  meetingLeadMins: number[];
+  /** Minutes before a lead follow-up. */
+  followUpLeadMins: number[];
+  /** Used when a follow-up has a date but no time. */
+  defaultFollowUpTime: string;
+}
+
+/* ---------- Rental store ---------- */
+export interface StoreSettings {
+  enabled: boolean; title: string; tagline: string; showAvailability: boolean; showPrices: boolean; minNoticeDays: number; maxDays: number;
+  terms: string; accent: string; token: string;
+}
+export type RentalBookingStatus = "New" | "Confirmed" | "Out" | "Returned" | "Declined" | "Cancelled";
+export const RENTAL_BOOKING_STATUSES: RentalBookingStatus[] = ["New", "Confirmed", "Out", "Returned", "Declined", "Cancelled"];
+export interface RentalBookingLine { itemId: ID; name: string; unit: string; qty: number; rate: Money }
+export interface RentalBooking {
+  id: ID; ref: string; requestId: string; status: RentalBookingStatus; lines: RentalBookingLine[]; from: ISODate; to: ISODate;
+  company: string; contactName: string; phone: string; email: string; deliveryAddress: string; note: string;
+  createdAt: ISODateTime; via: "store" | "imported" | "staff"; decidedBy?: ID; decidedAt?: ISODateTime; staffNote: string;
 }
 
 /* ---------- Pricing ---------- */

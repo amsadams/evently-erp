@@ -3,9 +3,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Briefcase, CornerDownLeft, FileText, Search, Store, Users, CheckSquare, Receipt, FileSignature, LayoutGrid } from "lucide-react";
-import { useDB } from "@/stores/db";
+import { useDB, type DBState } from "@/stores/db";
 import { useUI } from "@/stores/ui";
 import { cn } from "@/lib/utils";
+import { can, ROUTE_PERMISSIONS } from "@/lib/permissions";
 import { NAV } from "./nav";
 
 interface Hit { id: string; label: string; sub: string; href: string; group: string; icon: React.ReactNode }
@@ -13,7 +14,8 @@ interface Hit { id: string; label: string; sub: string; href: string; group: str
 export function CommandMenu() {
   const open = useUI((s) => s.commandOpen);
   const router = useRouter();
-  const db = useDB();
+  // Subscribe to the data only while open: a closed menu must not re-index everything on each change.
+  const db = useDB((s): DBState | null => (open ? s : null));
   const [q, setQ] = React.useState("");
   const [idx, setIdx] = React.useState(0);
 
@@ -29,6 +31,7 @@ export function CommandMenu() {
 
   const hits = React.useMemo<Hit[]>(() => {
     const all: Hit[] = [];
+    if (!db) return all;
     for (const g of NAV) for (const i of g.items) all.push({ id: i.href, label: i.label, sub: "Go to page", href: i.href, group: "Pages", icon: <LayoutGrid className="h-4 w-4" /> });
     for (const e of db.events) all.push({ id: e.id, label: e.title, sub: `${e.ref} · ${e.status} · ${e.venue}`, href: `/events/${e.id}`, group: "Events", icon: <Briefcase className="h-4 w-4" /> });
     for (const c of db.clients) all.push({ id: c.id, label: c.name, sub: `${c.type} client · ${c.phone}`, href: `/clients/${c.id}`, group: "Clients", icon: <Users className="h-4 w-4" /> });
@@ -40,8 +43,12 @@ export function CommandMenu() {
     for (const x of db.quotations) all.push({ id: x.id, label: x.ref, sub: `Quotation · ${x.title}`, href: `/quotations/${x.id}`, group: "Documents", icon: <FileSignature className="h-4 w-4" /> });
     for (const x of db.invoices) all.push({ id: x.id, label: x.ref, sub: `${x.type} · ${x.status}`, href: "/invoices", group: "Documents", icon: <Receipt className="h-4 w-4" /> });
     for (const x of db.documents.filter((d) => !d.superseded)) all.push({ id: x.id, label: x.ref, sub: `${x.kind} v${x.version}`, href: "/documents", group: "Documents", icon: <FileText className="h-4 w-4" /> });
+    // Search never reveals records from modules this role can't open.
+    const role = db.roles.find((r) => r.id === db.users.find((u) => u.id === db.currentUserId)?.roleId);
+    const allowed = (href: string) => { const need = ROUTE_PERMISSIONS[`/${href.split("/")[1]}`]; return !need || can(role, need); };
+    const visible = all.filter((h) => allowed(h.href));
     const n = q.trim().toLowerCase();
-    const res = n ? all.filter((h) => (h.label + " " + h.sub).toLowerCase().includes(n)) : all.filter((h) => h.group === "Pages").slice(0, 8);
+    const res = n ? visible.filter((h) => (h.label + " " + h.sub).toLowerCase().includes(n)) : visible.filter((h) => h.group === "Pages").slice(0, 8);
     return res.slice(0, 30);
   }, [db, q]);
 
@@ -57,16 +64,16 @@ export function CommandMenu() {
     <Dialog.Root open={open} onOpenChange={(o) => useUI.setState({ commandOpen: o })}>
       <Dialog.Portal>
         <Dialog.Overlay className="animate-overlay fixed inset-0 z-[70] bg-overlay" />
-        <Dialog.Content className="animate-fade fixed left-1/2 top-[12vh] z-[70] w-[calc(100vw-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl" style={{ transform: "translateX(-50%)" }}>
+        <Dialog.Content className="animate-fade fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[70] mx-auto flex max-h-[calc(100dvh-1.5rem)] max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl sm:top-[12vh] sm:max-h-[76dvh]">
           <Dialog.Title className="sr-only">Global search</Dialog.Title>
           <Dialog.Description className="sr-only">Search events, clients, vendors, tasks and document numbers</Dialog.Description>
-          <div className="flex items-center gap-2 border-b border-line px-3">
-            <Search className="h-4 w-4 text-muted" aria-hidden />
-            <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setIdx(0); }} onKeyDown={onKeyDown} placeholder="Search events, clients, vendors, tasks, document numbers…" aria-label="Global search"
-              className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-placeholder" />
-            <kbd className="hidden rounded border border-line px-1.5 py-0.5 text-[10px] text-muted sm:block">Esc</kbd>
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-3">
+            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+            <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setIdx(0); }} onKeyDown={onKeyDown} placeholder="Search anything…" aria-label="Global search"
+              className="h-12 min-w-0 flex-1 bg-transparent text-base focus-visible:!outline-none sm:text-sm outline-none placeholder:text-placeholder" />
+            <Dialog.Close className="shrink-0 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-muted hover:bg-subtle">Close</Dialog.Close>
           </div>
-          <ul className="scroll-thin max-h-[52vh] overflow-y-auto p-1.5" role="listbox">
+          <ul className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5" role="listbox">
             {hits.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">No matches for “{q}”.</li>}
             {hits.map((h, i) => {
               const header = h.group !== lastGroup ? (lastGroup = h.group) : null;

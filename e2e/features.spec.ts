@@ -150,8 +150,9 @@ test.describe("signed in", () => {
   test("document designer: change header and save", async ({ page }) => {
     await signIn(page, "u1"); // administrator
     await ready(page, "/settings?tab=documents");
-    await expect(page.locator("iframe[title='Document design preview']")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("[data-pdf-state='ready']")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: /Minimal/ }).click();
+    await page.locator("summary").filter({ hasText: /^Page/ }).click();
     await page.getByLabel(/Watermark/).fill("DRAFT");
     await page.getByRole("button", { name: "Save design" }).click();
     await expect(page.getByText("Document design saved")).toBeVisible();

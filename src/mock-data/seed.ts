@@ -8,7 +8,7 @@ import { toISODate } from "@/lib/formatting";
 import { computeQuote } from "@/lib/calculations/quote";
 import { agreementTotal } from "@/lib/calculations/quote";
 import { extendSeed } from "./seed-extra";
-import { DEFAULT_ATTENDANCE, DEFAULT_DOC_TEMPLATES, DEFAULT_SECURITY, DEFAULT_SHARING } from "./defaults";
+import { DEFAULT_ATTENDANCE, DEFAULT_DOC_TEMPLATES, DEFAULT_SECURITY, DEFAULT_SHARING, DEFAULT_REMINDERS, DEFAULT_STORE } from "./defaults";
 
 const today = new Date();
 export const dayOffset = (n: number) => toISODate(addDays(today, n));
@@ -465,16 +465,16 @@ const inv = (id: string, sku: string, name: string, category: string, unit: stri
 const inventory: InventoryItem[] = [
   inv("in1", "CH-001", "Banquet chair (gold)", "Furniture", "pcs", 800, 12, 100, "Mumbai Warehouse A", true, 55),
   inv("in2", "TB-001", "Round table 6ft", "Furniture", "pcs", 120, 3, 20, "Mumbai Warehouse A", true, 450),
-  inv("in3", "LG-010", "Par can LED light", "Lighting", "pcs", 160, 6, 30, "Bengaluru Depot", false),
-  inv("in4", "LG-020", "Moving head light", "Lighting", "pcs", 48, 2, 10, "Bengaluru Depot"),
-  inv("in5", "AV-005", "Wireless handheld mic", "Audio", "pcs", 30, 1, 8, "Bengaluru Depot"),
-  inv("in6", "DC-100", "Floral arch frame", "Decor", "pcs", 14, 0, 4, "Mumbai Warehouse B"),
+  inv("in3", "LG-010", "Par can LED light", "Lighting", "pcs", 160, 6, 30, "Bengaluru Depot", true, 250),
+  inv("in4", "LG-020", "Moving head light", "Lighting", "pcs", 48, 2, 10, "Bengaluru Depot", true, 1800),
+  inv("in5", "AV-005", "Wireless handheld mic", "Audio", "pcs", 30, 1, 8, "Bengaluru Depot", true, 500),
+  inv("in6", "DC-100", "Floral arch frame", "Decor", "pcs", 14, 0, 4, "Mumbai Warehouse B", true, 2500),
   inv("in7", "DC-110", "Draping fabric roll (ivory)", "Decor", "rolls", 60, 4, 15, "Mumbai Warehouse B"),
   inv("in8", "FR-050", "Lounge sofa set", "Furniture", "sets", 22, 1, 5, "Mumbai Warehouse A", true, 3500),
-  inv("in9", "ST-001", "Truss 3m", "Staging", "pcs", 90, 2, 20, "Bengaluru Depot"),
+  inv("in9", "ST-001", "Truss 3m", "Staging", "pcs", 90, 2, 20, "Bengaluru Depot", true, 300),
   inv("in10", "PW-020", "Generator 62 kVA", "Power", "pcs", 4, 0, 1, "Mumbai Warehouse A", true, 9000),
   inv("in11", "AV-030", "LED screen panel", "Audio-Visual", "pcs", 80, 3, 16, "Bengaluru Depot", true, 1200),
-  inv("in12", "DC-200", "Pillar candle stand", "Decor", "pcs", 260, 10, 50, "Mumbai Warehouse B"),
+  inv("in12", "DC-200", "Pillar candle stand", "Decor", "pcs", 260, 10, 50, "Mumbai Warehouse B", true, 60),
 ];
 const alloc = (id: string, eventId: string, itemId: string, required: number, reserved: number, dispatched: number, returned: number, damaged = 0, missing = 0): StockAllocation => {
   const e = events.find((x) => x.id === eventId)!;
@@ -514,8 +514,8 @@ const settings: CompanySettings = {
     Enquiry: ["Planning", "Confirmed", "On Hold", "Cancelled"], Planning: ["Confirmed", "On Hold", "Cancelled"], Confirmed: ["In Progress", "On Hold", "Cancelled", "Planning"],
     "In Progress": ["Completed", "Cancelled"], Completed: [], Cancelled: ["Enquiry"], "On Hold": ["Planning", "Confirmed", "Cancelled"],
   } as Record<EventStatus, EventStatus[]>,
-  notificationPrefs: { event: true, task: true, quotation: true, vendor: true, payment: true, inventory: true, conflict: true, document: true, assignment: true, system: true, meeting: true, attendance: true, feedback: true },
-  docTemplates: DEFAULT_DOC_TEMPLATES, attendance: DEFAULT_ATTENDANCE, security: DEFAULT_SECURITY, sharing: DEFAULT_SHARING,
+  notificationPrefs: { event: true, task: true, quotation: true, vendor: true, payment: true, inventory: true, conflict: true, document: true, assignment: true, system: true, meeting: true, attendance: true, feedback: true, rental: true },
+  docTemplates: DEFAULT_DOC_TEMPLATES, attendance: DEFAULT_ATTENDANCE, security: DEFAULT_SECURITY, sharing: DEFAULT_SHARING, reminders: DEFAULT_REMINDERS, store: DEFAULT_STORE,
 };
 
 const notifications: AppNotification[] = [

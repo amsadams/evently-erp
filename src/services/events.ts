@@ -5,7 +5,7 @@ import { toISODate } from "@/lib/formatting";
 import { eventConflicts } from "@/lib/calculations/conflicts";
 import { eventFinancials } from "@/lib/calculations/finance";
 import { mutate, useDB } from "@/stores/db";
-import { type D, logAudit, nextNumber, notify } from "./core";
+import { authorize, type D, logAudit, nextNumber, notify } from "./core";
 import { generateSettlement } from "./documents";
 import type { DB } from "@/types";
 
@@ -15,6 +15,7 @@ export const fail = (error: string): Result<never> => ({ ok: false, error });
 
 /* ---------------- clients & leads ---------------- */
 export function saveClient(input: Omit<Client, "id" | "createdAt" | "archived" | "contacts" | "tags"> & { id?: ID; contacts?: Client["contacts"]; tags?: string[] }): string {
+  if (authorize("clients.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) {
@@ -30,6 +31,7 @@ export function saveClient(input: Omit<Client, "id" | "createdAt" | "archived" |
 }
 
 export function archiveClient(id: string, archived: boolean) {
+  if (authorize("clients.write")) return;
   mutate((d) => {
     const c = d.clients.find((x) => x.id === id);
     if (c) { c.archived = archived; logAudit(d, archived ? "Archived" : "Restored", "Client", id, `Client ${c.name} ${archived ? "archived" : "restored"}`); }
@@ -37,6 +39,7 @@ export function archiveClient(id: string, archived: boolean) {
 }
 
 export function addCommunication(input: Omit<Communication, "id" | "at" | "byUserId">) {
+  if (authorize("clients.write")) return;
   mutate((d) => {
     d.communications.unshift({ ...input, id: uid("cm"), at: new Date().toISOString(), byUserId: d.currentUserId });
     if (input.followUpAt) {
@@ -46,6 +49,7 @@ export function addCommunication(input: Omit<Communication, "id" | "at" | "byUse
 }
 
 export function saveLead(input: Partial<Lead> & Pick<Lead, "name">): string {
+  if (authorize("clients.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) {
@@ -61,6 +65,7 @@ export function saveLead(input: Partial<Lead> & Pick<Lead, "name">): string {
 }
 
 export function moveLead(id: string, stage: LeadStage) {
+  if (authorize("clients.write")) return;
   mutate((d) => {
     const l = d.leads.find((x) => x.id === id);
     if (!l || l.stage === stage) return;
@@ -72,6 +77,7 @@ export function moveLead(id: string, stage: LeadStage) {
 
 /** Workflow 1, step 1–2: create/select client from the lead. Returns client id. */
 export function convertLeadToClient(leadId: string): string | null {
+  if (authorize("clients.write")) return null;
   let cid: string | null = null;
   mutate((d) => {
     const l = d.leads.find((x) => x.id === leadId);
@@ -101,6 +107,7 @@ export interface NewEventInput {
 }
 
 export function createEvent(input: NewEventInput): string {
+  if (authorize("events.write")) return "";
   let id = "";
   mutate((d) => {
     id = uid("e");
@@ -136,6 +143,7 @@ export function createEvent(input: NewEventInput): string {
 }
 
 export function updateEvent(id: string, patch: Partial<EventRecord>) {
+  if (authorize("events.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === id);
     if (!e) return;
@@ -147,6 +155,7 @@ export function updateEvent(id: string, patch: Partial<EventRecord>) {
 }
 
 export function changeEventStatus(id: string, status: EventStatus): Result {
+  const denied = authorize("events.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const e = d.events.find((x) => x.id === id);
@@ -165,6 +174,7 @@ export function changeEventStatus(id: string, status: EventStatus): Result {
 }
 
 export function toggleMilestone(eventId: string, milestoneId: string) {
+  if (authorize("events.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === eventId);
     const m = e?.milestones.find((x) => x.id === milestoneId);
@@ -173,10 +183,12 @@ export function toggleMilestone(eventId: string, milestoneId: string) {
 }
 
 export function addMilestone(eventId: string, title: string, date: string) {
+  if (authorize("events.write")) return;
   mutate((d) => { d.events.find((x) => x.id === eventId)?.milestones.push({ id: uid("m"), title, date, done: false }); });
 }
 
 export function saveFunction(eventId: string, fn: Omit<EventFunction, "id"> & { id?: string }) {
+  if (authorize("events.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === eventId); if (!e) return;
     if (fn.id) { const i = e.functions.findIndex((f) => f.id === fn.id); if (i >= 0) e.functions[i] = fn as EventFunction; }
@@ -187,10 +199,12 @@ export function saveFunction(eventId: string, fn: Omit<EventFunction, "id"> & { 
   });
 }
 export function removeFunction(eventId: string, fnId: string) {
+  if (authorize("events.write")) return;
   mutate((d) => { const e = d.events.find((x) => x.id === eventId); if (e) e.functions = e.functions.filter((f) => f.id !== fnId); });
 }
 
 export function saveDepartmentPlan(eventId: string, plan: DepartmentPlan) {
+  if (authorize("events.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === eventId); if (!e) return;
     const i = e.plans.findIndex((p) => p.departmentId === plan.departmentId);
@@ -198,6 +212,7 @@ export function saveDepartmentPlan(eventId: string, plan: DepartmentPlan) {
   });
 }
 export function removeDepartmentPlan(eventId: string, departmentId: string) {
+  if (authorize("events.write")) return;
   mutate((d) => { const e = d.events.find((x) => x.id === eventId); if (e) e.plans = e.plans.filter((p) => p.departmentId !== departmentId); });
 }
 
@@ -221,6 +236,7 @@ export function closureChecks(eventId: string): string[] {
 }
 
 export function closeEvent(eventId: string, note: string) {
+  if (authorize("finance.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === eventId); if (!e) return;
     e.status = "Completed";
@@ -232,6 +248,7 @@ export function closeEvent(eventId: string, note: string) {
 }
 
 export function reopenEvent(eventId: string) {
+  if (authorize("finance.write")) return;
   mutate((d) => {
     const e = d.events.find((x) => x.id === eventId); if (!e) return;
     delete e.closure; e.status = "In Progress";

@@ -10,6 +10,7 @@ import { generatePODoc, generateRequirementDoc } from "./documents";
 import type { DB } from "@/types";
 
 export function saveVendor(input: Partial<Vendor> & Pick<Vendor, "name" | "categoryId">): string {
+  if (authorize("vendors.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) {
@@ -28,10 +29,12 @@ export function saveVendor(input: Partial<Vendor> & Pick<Vendor, "name" | "categ
 }
 
 export function addVendorFeedback(vendorId: string, rating: number, comment: string, eventId?: string) {
+  if (authorize("vendors.write")) return;
   mutate((d) => { d.vendors.find((v) => v.id === vendorId)?.feedback.unshift({ id: uid("f"), rating, comment, eventId, at: new Date().toISOString(), byUserId: d.currentUserId }); });
 }
 
 export function saveCatalogueItem(item: Partial<CatalogueItem> & Pick<CatalogueItem, "name" | "scope" | "departmentId" | "unit" | "rate">) {
+  if (authorize("vendors.write")) return;
   mutate((d) => {
     if (item.id) { const c = d.catalogue.find((x) => x.id === item.id); if (c) Object.assign(c, item); }
     else d.catalogue.push({ taxRate: 18, active: true, ...item, id: uid("ci") } as CatalogueItem);
@@ -52,6 +55,7 @@ export function priceHistory(db: DB, vendorId: string, name: string, catalogueIt
 
 /* ---------------- event-vendor assignments (agreements) ---------------- */
 export function addAssignment(eventId: string, vendorId: string, departmentId: string, scope: string): Result<string> {
+  const denied = authorize("vendors.write"); if (denied) return fail(denied);
   let id = "";
   let warn = "";
   mutate((d) => {
@@ -76,6 +80,7 @@ export function addAssignment(eventId: string, vendorId: string, departmentId: s
 export const EDITABLE: AgreementStatus[] = ["Draft", "Sent", "Awaiting Confirmation", "Revised"];
 
 export function saveAgreement(id: string, patch: Partial<Pick<VendorAssignment, "scope" | "lines" | "setupTime" | "accessInstructions" | "deliveryDetails" | "deadline" | "terms" | "schedule" | "departmentId">>): Result {
+  const denied = authorize("vendors.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === id);
@@ -118,6 +123,7 @@ export function setAgreementStatus(id: string, status: AgreementStatus, reason =
 
 /** After confirmation, changes create a new version; the confirmed snapshot is preserved. */
 export function reviseAgreement(id: string, reason: string): Result {
+  const denied = authorize("vendors.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === id);
@@ -134,6 +140,7 @@ export function reviseAgreement(id: string, reason: string): Result {
 }
 
 export function createPurchaseOrder(id: string): Result<string> {
+  const denied = authorize("vendors.write"); if (denied) return fail(denied);
   let err = "";
   let ref = "";
   mutate((d) => {
@@ -151,6 +158,7 @@ export function createPurchaseOrder(id: string): Result<string> {
 }
 
 export function recordDelivery(id: string, delivered: Record<string, number>): Result {
+  const denied = authorize("vendors.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === id);
@@ -166,6 +174,7 @@ export function recordDelivery(id: string, delivered: Record<string, number>): R
 }
 
 export function cancelAgreement(id: string, reason: string) {
+  if (authorize("vendors.write")) return;
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === id); if (!a) return;
     a.status = "Cancelled";
@@ -174,6 +183,7 @@ export function cancelAgreement(id: string, reason: string) {
 }
 
 export function removeDraftAgreement(id: string) {
+  if (authorize("vendors.write")) return;
   mutate((d) => { const i = d.assignments.findIndex((x) => x.id === id && x.status === "Draft"); if (i >= 0) d.assignments.splice(i, 1); });
 }
 
@@ -183,6 +193,7 @@ export function blankLine(): AgreementLine {
 
 /* ---------------- vendor bills & payments ---------------- */
 export function recordBill(input: { assignmentId: string; vendorBillNo: string; date: string; dueDate: string; amount: number; note: string }): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = ""; let id = "";
   mutate((d) => {
     const a = d.assignments.find((x) => x.id === input.assignmentId);

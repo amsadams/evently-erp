@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Link2Off, Paperclip, Plus } from "lucide-react";
+import { AlertTriangle, Link2Off, Paperclip, Store, Plus } from "lucide-react";
 import { useDB } from "@/stores/db";
 import { openCreate, openEdit } from "@/stores/ui";
 import { useCurrentUser, useLookups } from "@/hooks/use-app";
@@ -49,6 +49,7 @@ export default function TasksPage() {
         {t.checklist.length > 0 && <Badge tone="neutral" dot={false}>{t.checklist.filter((c) => c.done).length}/{t.checklist.length}</Badge>}
         {t.attachments.length > 0 && <Paperclip className="h-3 w-3 text-muted" />}
       </div>
+      {L.vendor(t.vendorId) && <p className="flex items-center gap-1 text-xs text-muted"><Store className="h-3 w-3 shrink-0" /><span className="truncate">{L.vendor(t.vendorId)!.name}</span></p>}
       <div className="flex items-center justify-between"><span className="truncate text-xs text-muted">{L.event(t.eventId)?.ref ?? "General"}</span><Avatar name={L.user(t.assigneeId)?.name ?? "?"} className="h-6 w-6 text-[10px]" /></div>
     </div>
   );
@@ -56,6 +57,7 @@ export default function TasksPage() {
   const cols: ColumnDef<Task, unknown>[] = [
     { accessorKey: "title", header: "Task", cell: ({ row: { original: t } }) => <div><p className={cn("font-medium", t.status === "Completed" && "text-muted line-through")}>{t.title}</p><p className="text-xs text-muted">{L.event(t.eventId)?.ref ?? "General"} · {L.dept(t.departmentId)?.name ?? "—"}</p></div> },
     { id: "assignee", accessorFn: (t) => L.user(t.assigneeId)?.name ?? "", header: "Assignee" },
+    { id: "vendor", accessorFn: (t) => L.vendor(t.vendorId)?.name ?? "", header: "Vendor" },
     { accessorKey: "priority", header: "Priority", cell: ({ row }) => <StatusBadge status={row.original.priority} /> },
     { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status} /> },
     { accessorKey: "due", header: "Due", cell: ({ row: { original: t } }) => <span className={cn(isOverdue(t) && "font-medium text-danger")}>{fmtDate(t.due, "dd MMM yy")}</span> },
@@ -100,7 +102,7 @@ export default function TasksPage() {
               </li>))}
           </ul></Card>
         </TabPanel>
-        <TabPanel value="table"><DataTable data={tasks} columns={cols} csvName="tasks" onRowClick={(t) => setOpenId(t.id)} searchText={(t) => `${t.title} ${t.description}`} /></TabPanel>
+        <TabPanel value="table"><DataTable data={tasks} columns={cols} csvName="tasks" onRowClick={(t) => setOpenId(t.id)} searchText={(t) => `${t.title} ${t.description} ${L.vendor(t.vendorId)?.name ?? ""}`} /></TabPanel>
         <TabPanel value="calendar"><CalendarView items={calItems} /></TabPanel>
       </TabsRoot>
       <TaskSheet id={openId} onClose={() => setOpenId(null)} />

@@ -1,14 +1,17 @@
 import { addDays } from "date-fns";
 import type {
-  CatalogueItem, CrewAssignment, DashboardWidgetPref, DB, DocTemplates, EventFeedback, Guest, IncentiveRule, IncentiveStatus, LeadTemperature, Meeting, MeetingStatus,
+  CatalogueItem, CrewAssignment, DashboardWidgetPref, DB, DocTemplates, EventFeedback, Guest, IncentiveRule, IncentiveStatus, LeadTemperature, Meeting, MeetingMinutes, MeetingStatus,
   PriceList, PriceSource, QuoteClientResponse, RunItem, Venue,
 } from "@/types";
 import { mutate, useDB } from "@/stores/db";
 import { randomHex } from "@/lib/auth/crypto";
 import { uid } from "@/lib/utils";
+import { docTemplateSchema } from "@/lib/validation/schemas";
 import { extendSeed } from "@/mock-data/seed-extra";
 import { authorize, logAudit, nextNumber, notify, type D } from "./core";
 import { fail, ok, type Result } from "./events";
+import { storeDocument } from "./documents";
+import { minutesDoc } from "@/lib/documents/builders";
 
 /* ============================ Leads ============================ */
 export function setLeadTemperature(id: string, t: LeadTemperature) {
@@ -124,6 +127,7 @@ export function saveMeeting(input: Omit<Meeting, "id" | "createdAt" | "createdBy
 
 export function completeMeeting(id: string, input: { status: MeetingStatus; outcome: string; minutes: string; followUpAt?: string }): Result {
   const denied = authorize("clients.write"); if (denied) return fail(denied);
+  if (input.status === "Scheduled") return fail("Choose a result.");
   mutate((d) => {
     const m = d.meetings.find((x) => x.id === id); if (!m) return;
     Object.assign(m, input);
@@ -132,6 +136,42 @@ export function completeMeeting(id: string, input: { status: MeetingStatus; outc
     logAudit(d, input.status, "Meeting", id, `Meeting “${m.title}” marked ${input.status}`, m.eventId);
   });
   return ok(undefined);
+}
+
+/** Saves structured minutes: agreed actions become assigned tasks, and each save issues a new version of the minutes document. */
+export function saveMinutes(meetingId: string, input: Omit<MeetingMinutes, "version" | "updatedAt" | "updatedBy">): Result<{ documentId: string; newTasks: number }> {
+  const denied = authorize("clients.write"); if (denied) return fail(denied);
+  const decisions = input.decisions.map((x) => x.trim()).filter(Boolean);
+  const actions = input.actions.filter((a) => a.text.trim());
+  if (!input.discussion.trim() && !decisions.length && !actions.length) return fail("Write the discussion, a decision or an action first.");
+  if (!input.presentIds.length) return fail("Tick at least one staff member who attended.");
+  let err = ""; let documentId = ""; let newTasks = 0;
+  mutate((d) => {
+    const m = d.meetings.find((x) => x.id === meetingId); if (!m) { err = "Meeting not found."; return; }
+    if (m.status === "Cancelled") { err = "This meeting was cancelled."; return; }
+    const now = new Date().toISOString();
+    for (const a of actions) {
+      const task = d.tasks.find((t) => t.id === a.taskId);
+      if (task) { task.title = a.text.trim(); task.assigneeId = a.ownerId; task.due = a.due; continue; }
+      a.taskId = uid("t"); newTasks++;
+      d.tasks.unshift({ id: a.taskId, title: a.text.trim(), description: `Agreed in “${m.title}” on ${m.date}`, status: "To Do", priority: "Medium", assigneeId: a.ownerId, eventId: m.eventId, due: a.due, reminderDays: 1, dependsOn: [], checklist: [], comments: [], attachments: [], history: [{ at: now, text: "Created from meeting minutes" }], kind: "followup", createdAt: now });
+      if (a.ownerId !== d.currentUserId) notify(d, { type: "assignment", severity: "info", title: `Action from meeting: ${a.text.trim()}`, body: `${m.title}${a.due ? ` · due ${a.due}` : ""}`, link: "/tasks", dedupeKey: `mom:${a.taskId}` });
+    }
+    const version = (m.record?.version ?? 0) + 1;
+    m.record = { presentIds: input.presentIds, guests: input.guests.trim(), discussion: input.discussion.trim(), decisions, actions, version, updatedAt: now, updatedBy: d.currentUserId };
+    m.minutes = [m.record.discussion, decisions.length ? `Decisions: ${decisions.join("; ")}` : ""].filter(Boolean).join("\n");
+    m.outcome ||= decisions[0] ?? m.record.discussion.slice(0, 140) ?? "";
+    m.status = "Completed";
+    if (m.clientId) {
+      const prior = d.communications.find((c) => c.id === `cm-${m.id}`);
+      if (prior) prior.minutes = m.minutes;
+      else d.communications.unshift({ id: `cm-${m.id}`, clientId: m.clientId, kind: "meeting", summary: m.title, minutes: m.minutes, at: now, byUserId: d.currentUserId });
+    }
+    const party = d.clients.find((c) => c.id === m.clientId)?.name ?? d.leads.find((l) => l.id === m.leadId)?.name ?? "Internal";
+    documentId = storeDocument(d, "Meeting Minutes", m.id, minutesDoc(d as unknown as DB, m as Meeting), m.eventId, party).id;
+    logAudit(d, "Recorded", "Meeting", m.id, `Minutes v${version} saved for “${m.title}”`, m.eventId);
+  });
+  return err ? fail(err) : ok({ documentId, newTasks });
 }
 
 /* ============================ Price lists ============================ */
@@ -244,6 +284,7 @@ export function revokeQuoteShare(quoteId: string) {
 
 /** Applies a client's response coming from the public quote page. Verifies token, version, expiry and revocation. */
 export function applyQuoteResponse(input: { token: string; quoteId: string; version: number; decision: QuoteClientResponse["decision"]; name: string; remarks: string; lineRemarks: { lineId: string; remark: string }[]; at: string }, via: "link" | "imported"): Result<string> {
+  if (via === "imported") { const denied = authorize("quotes.write"); if (denied) return fail(denied); }
   let err = ""; let ref = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === input.quoteId);
@@ -277,6 +318,7 @@ export function createFeedbackLink(eventId: string): Result<EventFeedback> {
 }
 
 export function applyFeedbackResponse(input: { token: string; eventId: string } & Omit<NonNullable<EventFeedback["response"]>, "via">, via: "link" | "imported"): Result<string> {
+  if (via === "imported") { const denied = authorize("events.write"); if (denied) return fail(denied); }
   let err = ""; let title = "";
   mutate((d) => {
     const f = d.feedback.find((x) => x.token === input.token && x.eventId === input.eventId);
@@ -303,12 +345,16 @@ export function saveDashboardLayout(userId: string, prefs: DashboardWidgetPref[]
 
 export function saveDocTemplates(t: DocTemplates): Result {
   const denied = authorize("settings.manage"); if (denied) return fail(denied);
+  const checks = [docTemplateSchema.safeParse(t.base), ...Object.values(t.overrides).map((o) => docTemplateSchema.partial().safeParse(o ?? {}))];
+  const bad = checks.find((c) => !c.success);
+  if (bad?.error) return fail(bad.error.issues[0].message);
   mutate((d) => { d.settings.docTemplates = t; logAudit(d, "Updated", "Settings", "documents", "Document designer settings updated"); });
   return ok(undefined);
 }
 
 export const BACKUP_FORMAT = "evently-erp-backup";
-export function exportBackup(): Blob {
+export function exportBackup(): Blob | null {
+  if (authorize("settings.manage")) return null;
   const s = useDB.getState() as unknown as Record<string, unknown>;
   const { hydrated: _h, ...data } = s; void _h;
   const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v !== "function"));

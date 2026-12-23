@@ -6,12 +6,14 @@ import { isBlocked } from "@/lib/calculations/tasks";
 import { availableFor, held } from "@/lib/calculations/inventory";
 import { allConflicts, stockConflicts } from "@/lib/calculations/conflicts";
 import { invoiceStatus, invoiceBalance, billPaid } from "@/lib/calculations/finance";
+import { dueReminders } from "@/lib/calculations/reminders";
 import { mutate, useDB } from "@/stores/db";
 import { authorize, logAudit, nextNumber, notify } from "./core";
 import { fail, ok, type Result } from "./events";
 
 /* ---------------- expenses ---------------- */
 export function saveExpense(input: Partial<Expense> & Pick<Expense, "category" | "payee" | "amount" | "date" | "method">): string {
+  if (authorize("finance.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) { const e = d.expenses.find((x) => x.id === input.id); if (e) Object.assign(e, input); }
@@ -34,6 +36,7 @@ export function setExpenseStatus(id: string, status: Expense["status"]) {
 
 /* ---------------- tasks ---------------- */
 export function saveTask(input: Partial<Task> & Pick<Task, "title">): string {
+  if (authorize("tasks.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) {
@@ -56,6 +59,7 @@ export function saveTask(input: Partial<Task> & Pick<Task, "title">): string {
 }
 
 export function setTaskStatus(id: string, status: TaskStatus): Result {
+  const denied = authorize("tasks.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const t = d.tasks.find((x) => x.id === id); if (!t) { err = "Not found"; return; }
@@ -76,23 +80,29 @@ export function setTaskStatus(id: string, status: TaskStatus): Result {
 }
 
 export function addTaskComment(id: string, text: string) {
+  if (authorize("tasks.write")) return;
   mutate((d) => { d.tasks.find((t) => t.id === id)?.comments.push({ id: uid("cm"), userId: d.currentUserId, text, at: new Date().toISOString() }); });
 }
 export function toggleChecklist(taskId: string, itemId: string) {
+  if (authorize("tasks.write")) return;
   mutate((d) => { const it = d.tasks.find((t) => t.id === taskId)?.checklist.find((c) => c.id === itemId); if (it) it.done = !it.done; });
 }
 export function addChecklistItem(taskId: string, text: string) {
+  if (authorize("tasks.write")) return;
   mutate((d) => { d.tasks.find((t) => t.id === taskId)?.checklist.push({ id: uid("ck"), text, done: false }); });
 }
 export function addAttachment(taskId: string, name: string) {
+  if (authorize("tasks.write")) return;
   mutate((d) => { d.tasks.find((t) => t.id === taskId)?.attachments.push(name); });
 }
 export function deleteTask(id: string) {
+  if (authorize("tasks.write")) return;
   mutate((d) => { const t = d.tasks.find((x) => x.id === id); if (t) { t.status = "Archived"; logAudit(d, "Archived", "Task", id, `Task "${t.title}" archived`, t.eventId); } });
 }
 
 /* ---------------- inventory ---------------- */
 export function saveInventoryItem(input: Partial<InventoryItem> & Pick<InventoryItem, "name">): string {
+  if (authorize("inventory.write")) return "";
   let id = input.id ?? "";
   mutate((d) => {
     if (input.id) { const i = d.inventory.find((x) => x.id === input.id); if (i) Object.assign(i, input); }
@@ -106,6 +116,7 @@ export function saveInventoryItem(input: Partial<InventoryItem> & Pick<Inventory
 }
 
 export function adjustStock(itemId: string, delta: number, note: string) {
+  if (authorize("inventory.write")) return;
   mutate((d) => {
     const i = d.inventory.find((x) => x.id === itemId); if (!i) return;
     i.total = Math.max(0, i.total + delta);
@@ -115,6 +126,7 @@ export function adjustStock(itemId: string, delta: number, note: string) {
 
 /** Reserve stock for an event; refuses to over-book the same period. */
 export function allocateStock(eventId: string, itemId: string, required: number, reserve: number): Result {
+  const denied = authorize("inventory.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const ev = d.events.find((e) => e.id === eventId);
@@ -138,6 +150,7 @@ export function allocateStock(eventId: string, itemId: string, required: number,
 }
 
 export function dispatchStock(allocId: string, qty: number): Result {
+  const denied = authorize("inventory.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.allocations.find((x) => x.id === allocId); if (!a) { err = "Not found"; return; }
@@ -156,6 +169,7 @@ export function dispatchStock(allocId: string, qty: number): Result {
 }
 
 export function returnStock(allocId: string, qty: number): Result {
+  const denied = authorize("inventory.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.allocations.find((x) => x.id === allocId); if (!a) { err = "Not found"; return; }
@@ -168,6 +182,7 @@ export function returnStock(allocId: string, qty: number): Result {
 }
 
 export function recordLoss(allocId: string, qty: number, kind: "damaged" | "missing", note: string): Result {
+  const denied = authorize("inventory.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const a = d.allocations.find((x) => x.id === allocId); if (!a) { err = "Not found"; return; }
@@ -182,6 +197,7 @@ export function recordLoss(allocId: string, qty: number, kind: "damaged" | "miss
 }
 
 export function releaseAllocation(allocId: string) {
+  if (authorize("inventory.write")) return;
   mutate((d) => { const i = d.allocations.findIndex((a) => a.id === allocId && a.dispatched === 0); if (i >= 0) d.allocations.splice(i, 1); });
 }
 void held;
@@ -246,8 +262,8 @@ export function syncAlerts() {
       else if (m.date < today) notify(d, { type: "meeting", severity: "warning", title: `Record the outcome: ${m.title}`, body: `Meeting on ${m.date} is still marked scheduled.`, link: "/meetings", dedupeKey: `mt-outcome:${m.id}` });
     }
     for (const l of d.leads) {
-      if (["Won", "Lost"].includes(l.stage) || !l.followUpAt || l.followUpAt > today) continue;
-      notify(d, { type: "task", severity: l.temperature === "Hot" ? "critical" : "warning", title: `Lead follow-up due: ${l.name}`, body: `${l.temperature ?? "Warm"} lead · owner ${d.users.find((u) => u.id === l.ownerId)?.name ?? "unassigned"}`, link: "/leads", dedupeKey: `lead-fu:${l.id}:${l.followUpAt}` });
+      if (["Won", "Lost"].includes(l.stage) || !l.followUpAt || l.followUpAt >= today) continue; // today's follow-ups come from the timed reminders
+      notify(d, { type: "task", severity: l.temperature === "Hot" ? "critical" : "warning", title: `Lead follow-up overdue: ${l.name}`, body: `${l.temperature ?? "Warm"} lead · owner ${d.users.find((u) => u.id === l.ownerId)?.name ?? "unassigned"}`, link: "/leads", dedupeKey: `lead-fu:${l.id}:${l.followUpAt}` });
     }
     for (const c of stockConflicts(db)) if (c.severity === "critical") notify(d, { type: "inventory", severity: "critical", title: "Inventory shortage", body: c.message, link: "/inventory", dedupeKey: `stock:${c.message}` });
     for (const i of d.inventory) {
@@ -256,6 +272,12 @@ export function syncAlerts() {
     }
     for (const c of allConflicts(db).filter((x) => x.kind !== "stock")) notify(d, { type: "conflict", severity: c.severity === "critical" ? "critical" : "warning", title: "Event date / venue clash", body: c.message, link: c.eventId ? `/events/${c.eventId}` : "/calendar", dedupeKey: `clash:${c.message}` });
   });
+}
+
+/** Timed meeting and follow-up reminders. Cheap enough to run on a short timer while the app is open. */
+export function syncReminders() {
+  const due = dueReminders(useDB.getState() as unknown as DB);
+  if (due.length) mutate((d) => { for (const { key, ...n } of due) notify(d, { ...n, dedupeKey: key }); });
 }
 
 /** Demo helper: emits a simulated business event so reviewers can see alerts arrive. */

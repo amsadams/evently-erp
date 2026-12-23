@@ -21,10 +21,10 @@ export function PublicShell({ accent, company, children }: { accent: string; com
 }
 
 /** After a client submits: either applied on this device, or a response link to send back. */
-export function SendBack({ applied, url, company, phone, email, subject }: { applied: boolean; url: string; company: string; phone?: string; email?: string; subject: string }) {
+export function SendBack({ applied, url, company, phone, email, subject, thanks = "Thank you — your response was recorded.", detail }: { applied: boolean; url: string; company: string; phone?: string; email?: string; subject: string; thanks?: string; detail?: string }) {
   const [copied, setCopied] = React.useState(false);
   if (applied) return (
-    <Card className="p-6 text-center"><CheckCircle2 className="mx-auto h-10 w-10 text-success" /><p className="mt-2 text-lg font-semibold">Thank you — your response was recorded.</p><p className="text-sm text-muted">{company} has been notified.</p></Card>
+    <Card className="p-6 text-center"><CheckCircle2 className="mx-auto h-10 w-10 text-success" /><p className="mt-2 text-lg font-semibold">{thanks}</p><p className="text-sm text-muted">{detail ?? `${company} has been notified.`}</p></Card>
   );
   const text = `${subject}: ${url}`;
   return (

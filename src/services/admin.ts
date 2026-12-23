@@ -7,6 +7,7 @@ type Coll = "departments" | "users" | "roles" | "eventTypes" | "catalogue" | "cl
 
 /** Generic upsert for simple master-data collections. */
 export function upsert<K extends Coll>(key: K, item: DB[K][number]) {
+  if (authorize("settings.manage")) return;
   mutate((d) => {
     const arr = d[key] as unknown as { id: string }[];
     const i = arr.findIndex((x) => x.id === (item as { id: string }).id);
@@ -25,6 +26,7 @@ export function saveDepartment(dep: Partial<Department> & { name: string }) {
 }
 
 export function moveDepartment(id: string, dir: -1 | 1) {
+  if (authorize("settings.manage")) return;
   mutate((d) => {
     const list = [...d.departments].sort((a, b) => a.order - b.order);
     const i = list.findIndex((x) => x.id === id), j = i + dir;
@@ -39,14 +41,12 @@ export function updateSettings(patch: Partial<CompanySettings>) {
   mutate((d) => { Object.assign(d.settings, patch); logAudit(d, "Updated", "Settings", "company", "Company settings updated"); });
 }
 
-export function switchUser(userId: string) {
-  mutate((d) => { d.currentUserId = userId; });
-}
-
 export function setRolePermissions(roleId: string, permissions: CompanySettings extends never ? never : import("@/types").PermissionCode[]) {
+  if (authorize("settings.manage")) return;
   mutate((d) => { const r = d.roles.find((x) => x.id === roleId); if (r) { r.permissions = permissions; logAudit(d, "Updated", "Role", roleId, `Permissions for ${r.name} updated`); } });
 }
 
 export function resetAll() {
+  if (authorize("settings.manage")) return;
   resetDemoData();
 }

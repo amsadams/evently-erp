@@ -97,7 +97,7 @@ function Editor({ q }: { q: Quotation }) {
       {can("quotes.approve") && ["Draft", "Internal Review"].includes(q.status) && !q.reviewApproved && <Button variant="outline" onClick={() => { if (dirty) save(true); approveQuoteInternally(q.id); toast.success("Approved internally"); }}><Check className="h-4 w-4" />Approve internally</Button>}
       {can("quotes.write") && q.reviewApproved && ["Draft", "Internal Review"].includes(q.status) && <Button onClick={() => status("Sent", "Marked as sent — PDF snapshot stored")}><Send className="h-4 w-4" />Mark as sent</Button>}
       {can("quotes.write") && q.status === "Sent" && <><Button variant="outline" onClick={() => status("Rejected", "Marked rejected")}>Client rejected</Button><Button onClick={() => status("Approved", "Client approval recorded")}><Check className="h-4 w-4" />Client approved</Button></>}
-      {can("quotes.write") && q.status === "Approved" && <><Button variant="outline" onClick={() => convertInvoice()}><Receipt className="h-4 w-4" />To invoice</Button><Button onClick={() => setBookOpen(true)}>Convert to booking</Button></>}
+      {can("quotes.write") && q.status === "Approved" && <>{can("finance.write") && <Button variant="outline" onClick={() => convertInvoice()}><Receipt className="h-4 w-4" />To invoice</Button>}<Button onClick={() => setBookOpen(true)}>Convert to booking</Button></>}
       {can("quotes.write") && ["Sent", "Approved", "Rejected", "Expired"].includes(q.status) && <Button variant="outline" onClick={() => setReviseOpen(true)}><Undo2 className="h-4 w-4" />Revise</Button>}
     </>
   );

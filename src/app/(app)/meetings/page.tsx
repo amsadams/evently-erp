@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { addDays, format, parseISO, startOfWeek, endOfWeek } from "date-fns";
-import { AlertTriangle, CalendarPlus, CheckCircle2, Clock, MapPin, MessageCircle, Phone, Plus, Search, Video, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarPlus, BellRing, CheckCircle2, Clock, FileText, MapPin, NotebookPen, MessageCircle, Phone, Plus, Search, Video, XCircle } from "lucide-react";
 import { z } from "zod";
 import { useDB } from "@/stores/db";
 import { useCurrentUser } from "@/hooks/use-app";
@@ -17,6 +17,11 @@ import { ActionMenu, Modal, TabPanel, TabsRoot, toast } from "@/components/ui/ov
 import { Alert, Avatar, Badge, Button, Card, EmptyState, Field, Input, Select, Stat, StatusBadge, Textarea } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { CalendarView } from "@/features/calendar/calendar-view";
+import { MinutesDialog } from "@/features/meetings/minutes-dialog";
+import { ReminderPicker } from "@/features/reminders/reminder-picker";
+import { usePreview } from "@/components/documents/doc-preview";
+import { minutesDoc } from "@/lib/documents/builders";
+import { reminderLabel } from "@/lib/calculations/reminders";
 import type { DB, Meeting } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +42,10 @@ function Meetings() {
   const [mine, setMine] = React.useState(false);
   const [edit, setEdit] = React.useState<Partial<Meeting> | null>(null);
   const [done, setDone] = React.useState<Meeting | null>(null);
+  const [minutesId, setMinutesId] = React.useState<string | null>(null);
+  const minutesFor = db.meetings.find((m) => m.id === minutesId);
+  const preview = usePreview();
+  const remind = (m: Meeting) => m.reminderMins ?? db.settings.reminders.meetingLeadMins;
 
   React.useEffect(() => {
     if (params.get("new") === "1") { setEdit({ clientId: params.get("client") ?? undefined, leadId: params.get("lead") ?? undefined, eventId: params.get("event") ?? undefined, date: params.get("date") ?? undefined }); router.replace("/meetings"); }
@@ -78,7 +87,7 @@ function Meetings() {
                 <button key={k} aria-pressed={quick === k} onClick={() => setQuick(k)} className={cn("shrink-0 rounded-md px-3 py-1 text-xs font-medium capitalize", quick === k ? "bg-primary text-primary-fg" : "text-muted hover:bg-subtle")}>{k === "week" ? "This week" : k}</button>
               ))}
             </div>
-            <div className="relative w-full sm:w-auto sm:min-w-[10rem] sm:max-w-xs sm:flex-1"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><Input aria-label="Search meetings" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" /></div>
+            <div className="relative w-full lg:w-72"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><Input aria-label="Search meetings" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" /></div>
             <Select aria-label="Sort by" className="w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="date">Sort: date & time</option><option value="client">Sort: client</option><option value="staff">Sort: staff</option></Select>
             <Select aria-label="Staff" className="w-auto" value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">All staff</option>{db.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
             <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={mine} onChange={(e) => setMine(e.target.checked)} />Mine only</label>
@@ -104,13 +113,17 @@ function Meetings() {
                               <div className="mt-2 flex items-center justify-between gap-2">
                                 <div className="flex -space-x-1.5">{m.attendeeIds.map((a) => <Avatar key={a} name={db.users.find((u) => u.id === a)?.name ?? "?"} className="h-6 w-6 border-2 border-surface text-[9px]" />)}</div>
                                 <ActionMenu trigger={<Button size="sm" variant="outline">Actions</Button>} items={[
+                                  ...(w && m.status !== "Cancelled" ? [{ label: m.record ? "Edit minutes" : "Write minutes", icon: <NotebookPen className="h-4 w-4" />, onSelect: () => setMinutesId(m.id) }] : []),
+                                  ...(m.record ? [{ label: "Minutes PDF", icon: <FileText className="h-4 w-4" />, onSelect: () => preview.show(minutesDoc(db, m)) }] : []),
                                   ...(w && m.status === "Scheduled" ? [{ label: "Record outcome", icon: <CheckCircle2 className="h-4 w-4" />, onSelect: () => setDone(m) }, { label: "Reschedule / edit", icon: <Clock className="h-4 w-4" />, onSelect: () => setEdit(m) }] : []),
-                                  { label: "Add to my calendar (.ics)", icon: <CalendarPlus className="h-4 w-4" />, onSelect: () => downloadText(`${m.title.replace(/[^\w]+/g, "-")}.ics`, buildIcs({ uid: m.id, title: m.title, date: m.date, start: m.start, end: m.end, location: m.location, description: m.agenda, organizer: db.settings.name })) },
+                                  { label: "Add to my calendar (.ics)", icon: <CalendarPlus className="h-4 w-4" />, onSelect: () => downloadText(`${m.title.replace(/[^\w]+/g, "-")}.ics`, buildIcs({ uid: m.id, title: m.title, date: m.date, start: m.start, end: m.end, location: m.location, description: m.agenda, organizer: db.settings.name, alarmsMin: remind(m) })) },
                                   { label: "Send invite on WhatsApp", icon: <MessageCircle className="h-4 w-4" />, disabled: !inv.phone, onSelect: () => window.open(inv.wa, "_blank", "noopener") },
                                   { label: "Send invite by email", onSelect: () => { window.location.href = inv.mail; } },
                                   ...(w && m.status === "Scheduled" ? [{ label: "Cancel meeting", icon: <XCircle className="h-4 w-4" />, danger: true, separatorBefore: true, onSelect: () => { completeMeeting(m.id, { status: "Cancelled", outcome: "Cancelled", minutes: "" }); toast.info("Meeting cancelled"); } }] : []),
                                 ]} />
                               </div>
+                              {m.status === "Scheduled" && !overdue && remind(m).length > 0 && <p className="mt-2 flex items-center gap-1 text-[11px] text-muted"><BellRing className="h-3 w-3 shrink-0" />{remind(m).map(reminderLabel).join(", ")}</p>}
+                              {m.record && <button onClick={() => setMinutesId(m.id)} className="mt-2 flex w-full items-center gap-2 rounded-md border border-line p-2 text-left text-xs hover:bg-subtle"><NotebookPen className="h-3.5 w-3.5 shrink-0 text-primary" /><span className="min-w-0 flex-1 truncate">Minutes: {m.record.decisions.length} decision{m.record.decisions.length === 1 ? "" : "s"}, {m.record.actions.length} action{m.record.actions.length === 1 ? "" : "s"}</span><span className="text-muted">v{m.record.version}</span></button>}
                               {m.status === "Completed" && m.outcome && <p className="mt-2 rounded-md bg-canvas p-2 text-xs text-muted"><strong className="text-ink">Outcome:</strong> {m.outcome}</p>}
                             </div>
                           </div>
@@ -128,6 +141,8 @@ function Meetings() {
         </TabPanel>
       </TabsRoot>
 
+      {preview.node}
+      {minutesFor && <MinutesDialog key={minutesFor.id} meeting={minutesFor} readOnly={!w} onClose={() => setMinutesId(null)} onPreview={preview.show} />}
       {edit && <MeetingDialog initial={edit} onClose={() => setEdit(null)} />}
       <FormDialog open={!!done} onOpenChange={(o) => !o && setDone(null)} title="Record meeting outcome" description={done?.title} size="md" submitLabel="Save outcome"
         schema={z.object({ status: z.enum(["Completed", "No show", "Cancelled"]), outcome: z.string().min(3, "Summarise the outcome"), minutes: z.string().optional(), followUpAt: z.string().optional() })}
@@ -149,7 +164,7 @@ function MeetingDialog({ initial, onClose }: { initial: Partial<Meeting>; onClos
   const conflicts = m.date && m.start && m.end ? meetingConflicts(db, { id: m.id ?? "", date: m.date, start: m.start, end: m.end, attendeeIds: m.attendeeIds ?? [] }) : [];
   const save = () => {
     setErr("");
-    const r = saveMeeting({ id: m.id, title: m.title ?? "", clientId: m.clientId, leadId: m.leadId, eventId: m.eventId || undefined, date: m.date!, start: m.start!, end: m.end!, mode: m.mode!, location: m.location ?? "", attendeeIds: m.attendeeIds ?? [], agenda: m.agenda ?? "", followUpAt: m.followUpAt });
+    const r = saveMeeting({ id: m.id, title: m.title ?? "", clientId: m.clientId, leadId: m.leadId, eventId: m.eventId || undefined, date: m.date!, start: m.start!, end: m.end!, mode: m.mode!, location: m.location ?? "", attendeeIds: m.attendeeIds ?? [], agenda: m.agenda ?? "", followUpAt: m.followUpAt, reminderMins: m.reminderMins });
     if (!r.ok) { setErr(r.error); return; }
     toast.success(m.id ? "Meeting updated" : "Meeting scheduled", r.data.warnings[0] ? `Heads-up: ${r.data.warnings[0]}` : "Attendees were notified.");
     onClose();
@@ -178,6 +193,7 @@ function MeetingDialog({ initial, onClose }: { initial: Partial<Meeting>; onClos
             <button key={u.id} type="button" aria-pressed={on} onClick={() => set({ attendeeIds: on ? m.attendeeIds!.filter((x) => x !== u.id) : [...(m.attendeeIds ?? []), u.id] })} className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", on ? "border-primary bg-primary-soft text-primary" : "border-line text-muted hover:bg-subtle")}>
               <Avatar name={u.name} className="h-5 w-5 text-[8px]" />{u.name}</button>); })}</div>
         </div>
+        <div className="sm:col-span-2"><ReminderPicker label="Remind attendees" value={m.reminderMins ?? db.settings.reminders.meetingLeadMins} onChange={(v) => set({ reminderMins: v })} /></div>
         {conflicts.length > 0 && <Alert tone="warning" className="sm:col-span-2"><span className="flex items-start gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />Double-booking: {conflicts.join("; ")}</span></Alert>}
         <Field label="Agenda" className="sm:col-span-2"><Textarea value={m.agenda} onChange={(e) => set({ agenda: e.target.value })} /></Field>
       </div>

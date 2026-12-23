@@ -16,6 +16,7 @@ import { authorize } from "./core";
 
 /* ---------------- quotations ---------------- */
 export function createQuotation(eventId: string): string {
+  if (authorize("quotes.write")) return "";
   const id = uid("q");
   mutate((d) => {
     const ev = d.events.find((e) => e.id === eventId); if (!ev) return;
@@ -32,6 +33,7 @@ export function createQuotation(eventId: string): string {
 const LOCKED: QuoteStatus[] = ["Sent", "Approved", "Rejected", "Expired", "Converted"];
 
 export function saveQuotation(id: string, patch: { body?: QuoteBody; title?: string; validUntil?: string; priceListId?: string }): Result {
+  const denied = authorize("quotes.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id);
@@ -46,6 +48,7 @@ export function saveQuotation(id: string, patch: { body?: QuoteBody; title?: str
 }
 
 export function reviseQuotation(id: string, reason: string): Result {
+  const denied = authorize("quotes.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id);
@@ -62,6 +65,7 @@ export function reviseQuotation(id: string, reason: string): Result {
 }
 
 export function setQuoteStatus(id: string, status: QuoteStatus): Result {
+  const denied = authorize("quotes.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id);
@@ -93,6 +97,7 @@ export function approveQuoteInternally(id: string) {
 
 /** Add one client-facing line per committed vendor agreement, with a markup (internal vendor rates are not exposed). */
 export function importVendorLines(id: string, markupPct: number): number {
+  if (authorize("quotes.write")) return 0;
   let added = 0;
   mutate((d) => {
     const q = d.quotations.find((x) => x.id === id); if (!q || LOCKED.includes(q.status)) return;
@@ -185,6 +190,7 @@ export function createInvoice(input: NewInvoiceInput): Result<string> {
 }
 
 export function issueInvoice(id: string) {
+  if (authorize("finance.write")) return;
   mutate((d) => {
     const i = d.invoices.find((x) => x.id === id); if (!i || i.status !== "Draft") return;
     i.status = "Issued"; i.issueDate = todayISO();
@@ -207,6 +213,7 @@ export function voidInvoice(id: string, reason: string): Result {
 }
 
 export function issueCreditNote(invoiceId: string, amount: number, reason: string): Result<string> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let src: Invoice | undefined;
   mutate((d) => { src = JSON.parse(JSON.stringify(d.invoices.find((x) => x.id === invoiceId) ?? null)) ?? undefined; });
   if (!src) return fail("Invoice not found");
@@ -254,6 +261,7 @@ export function recordRefund(input: { eventId: string; clientId: string; amount:
 }
 
 export function saveMilestones(soId: string, items: { id: string; name: string; pct: number; dueDate: string }[]): Result {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
   let err = "";
   mutate((d) => {
     const so = d.salesOrders.find((s) => s.id === soId); if (!so) { err = "Not found"; return; }

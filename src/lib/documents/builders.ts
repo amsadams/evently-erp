@@ -1,4 +1,4 @@
-import type { DB, DocSnapshot, Invoice, Payment, Quotation, VendorAssignment } from "@/types";
+import type { DB, DocSnapshot, Invoice, Meeting, Payment, Quotation, VendorAssignment } from "@/types";
 import { computeQuote, agreementLineAgreed, agreementTotal, agreementQuotedTotal } from "../calculations/quote";
 import { assignmentTotal, eventFinancials, invoicePaid } from "../calculations/finance";
 import { fmtDate, moneyPlain } from "../formatting";
@@ -210,6 +210,36 @@ export function runOfShowDoc(db: DB, eventId: string): DocSnapshot {
       rows: items.filter((i) => i.date === d).map((i) => [`${i.time}${i.endTime ? "-" + i.endTime : ""}`, i.title, i.location, db.users.find((u) => u.id === i.ownerId)?.name ?? "-", db.vendors.find((v) => v.id === i.vendorId)?.name ?? "-", i.notes || "-"]),
     })),
     totals: [], notes: [{ heading: "Emergency contacts", text: (ev.crew ?? []).map((c) => { const u = db.users.find((x) => x.id === c.userId); return `${u?.name} (${c.role}) ${u?.phone}`; }).join("\n") }], signatures: [],
+  };
+}
+
+/* ---------------- meeting minutes ---------------- */
+export function minutesDoc(db: DB, m: Meeting): DocSnapshot {
+  const user = (id: string) => db.users.find((u) => u.id === id)?.name ?? "-";
+  const lead = db.leads.find((l) => l.id === m.leadId);
+  const r = m.record;
+  return {
+    kind: "Meeting Minutes", title: `Minutes - ${m.title}`, docLabel: "MINUTES OF MEETING", ref: `MOM/${m.date.replace(/-/g, "")}/${m.id.slice(-4).toUpperCase()}`, version: r?.version ?? 1, date: today(), status: "Issued",
+    parties: [
+      { label: "Present", lines: r?.presentIds.map(user) ?? [] },
+      { label: "Client side", lines: (r?.guests || db.clients.find((c) => c.id === m.clientId)?.name || lead?.name || "-").split(",").map((s) => s.trim()) },
+    ],
+    meta: [["Meeting", m.title], ["Date", fmtDate(m.date, "EEE dd MMM yyyy")], ["Time", `${m.start} to ${m.end}`], ["Held", `${m.mode} - ${m.location}`], ...(m.eventId ? eventMeta(db, m.eventId).slice(0, 1) : [])],
+    tables: [
+      ...(r?.decisions.length ? [{ heading: "Decisions", columns: ["#", "Decision"], rows: r.decisions.map((x, i) => [String(i + 1), x]) }] : []),
+      ...(r?.actions.length ? [{ heading: "Actions", columns: ["#", "Action", "Owner", "Due"], rows: r.actions.map((a, i) => [String(i + 1), a.text, user(a.ownerId), a.due ? fmtDate(a.due) : "-"]) }] : []),
+    ],
+    totals: [], notes: [{ heading: "Agenda", text: m.agenda }, { heading: "Discussion", text: r?.discussion ?? "" }, ...(m.followUpAt ? [{ heading: "Next follow-up", text: fmtDate(m.followUpAt) }] : [])],
+    signatures: [`Recorded by - ${user(r?.updatedBy ?? m.createdBy)}`, "Acknowledged by client"],
+  };
+}
+
+/* ---------------- business report ---------------- */
+export function reportDoc(db: DB, title: string, period: string, summary: [string, string][], columns: string[], rows: string[][], align: ("left" | "right")[]): DocSnapshot {
+  return {
+    kind: "Business Report", title, docLabel: title.toUpperCase(), ref: `RPT/${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`, version: 1, date: today(), status: "Internal",
+    parties: [], meta: [["Period", period], ["Prepared for", db.settings.name], ...summary], tables: [{ columns, rows, align }], totals: [], notes: [], signatures: [],
+    disclaimer: "Internal management report generated from ERP records. Not a statutory financial statement.",
   };
 }
 

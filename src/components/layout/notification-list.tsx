@@ -14,7 +14,7 @@ const SEV: Record<Severity, { icon: React.ReactNode; cls: string }> = {
   warning: { icon: <AlertTriangle className="h-4 w-4" />, cls: "bg-warning-soft text-warning" },
   critical: { icon: <OctagonAlert className="h-4 w-4" />, cls: "bg-danger-soft text-danger" },
 };
-const TYPES: NotificationType[] = ["event", "task", "quotation", "vendor", "payment", "inventory", "conflict", "document", "assignment", "system"];
+const TYPES: NotificationType[] = ["event", "task", "quotation", "vendor", "payment", "inventory", "conflict", "document", "assignment", "meeting", "rental", "attendance", "feedback", "system"];
 
 export function NotificationList({ compact, limit, onNavigate }: { compact?: boolean; limit?: number; onNavigate: (href: string) => void }) {
   const items = useDB((s) => s.notifications);

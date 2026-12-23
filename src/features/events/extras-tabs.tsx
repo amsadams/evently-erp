@@ -159,7 +159,7 @@ export function FeedbackCard({ eventId }: { eventId: string }) {
     const r = createFeedbackLink(eventId);
     if (!r.ok) { toast.error(r.error); return; }
     const s = db.settings;
-    const payload = { t: "feedback" as const, v: 1 as const, token: r.data.token, eventId, eventTitle: ev.title, dates: ev.startDate === ev.endDate ? fmtDate(ev.startDate) : `${fmtDate(ev.startDate)} – ${fmtDate(ev.endDate)}`, venue: ev.venue, client: client?.name ?? "", company: { name: s.name, accent: (s.docTemplates?.base.accent ?? s.primary).slice(0, 9) }, expiresAt: r.data.expiresAt, aspects: ["decor", "catering", "coordination", "value"] };
+    const payload = { t: "feedback" as const, v: 1 as const, token: r.data.token, eventId, eventTitle: ev.title, dates: ev.startDate === ev.endDate ? fmtDate(ev.startDate) : `${fmtDate(ev.startDate)} – ${fmtDate(ev.endDate)}`, venue: ev.venue, client: client?.name ?? "", company: { name: s.name, accent: (s.docTemplates?.base.accent ?? s.primary).slice(0, 9), phone: s.phone.slice(0, 40) }, expiresAt: r.data.expiresAt, aspects: ["decor", "catering", "coordination", "value"] };
     setUrl(`${appOrigin(s.sharing.publicBaseUrl)}/share/feedback#d=${await encodePayload(payload)}`);
     setOpen(true);
   };

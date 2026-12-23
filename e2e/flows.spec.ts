@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { ready, signIn } from "./helpers";
 
@@ -77,13 +78,11 @@ test("vendor agreement → confirmed → approved → work order PDF", async ({ 
 test("PDF preview renders a real PDF", async ({ page }) => {
   await ready(page, "/documents");
   await page.getByRole("button", { name: /^Preview QT\// }).first().click();
-  const frame = page.locator("iframe[title='PDF preview']");
-  await expect(frame).toBeVisible({ timeout: 20_000 });
-  const src = await frame.getAttribute("src");
-  expect(src).toMatch(/^blob:/);
-  const head = await page.evaluate(async (u) => { const b = await (await fetch(u!)).blob(); return { type: b.type, size: b.size, magic: new TextDecoder().decode((await b.slice(0, 5).arrayBuffer())) }; }, src);
-  expect(head.magic).toBe("%PDF-");
-  expect(head.size).toBeGreaterThan(3000);
+  await expect(page.locator("[data-pdf-state='ready'] canvas").first()).toBeVisible({ timeout: 20_000 });
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: /Download/ }).click()]);
+  const bytes = await readFile(await file.path());
+  expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(bytes.length).toBeGreaterThan(3000);
 });
 
 test("quotation lifecycle → booking confirmed → payment schedule", async ({ page }) => {
