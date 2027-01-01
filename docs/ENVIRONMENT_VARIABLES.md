@@ -16,32 +16,32 @@ They are fixed when the app is **built**. Changing one needs a new build. Set th
 
 `BASE_URL` can be set when running Playwright, to test a server that is already running.
 
-## 2. Backend (planned)
+## 2. Backend
 
-Checked at start-up by a Zod schema. If one is missing or wrong, the process stops and names it, without printing its value. Names may change in Phase 2; `backend/.env.example` will then be the reference.
+`npm run dev` and `npm test` need none of these. The built API and worker check them at start-up. If one is missing or wrong, the process stops and names it, without printing its value. The template is `backend/.env.example`.
 
 | Variable | Secret | Example or note |
 |---|---|---|
-| `NODE_ENV` | | `development`, `test`, `production` |
 | `APP_ENV` | | `local`, `staging`, `production` |
 | `PORT` | | `4000` |
-| `PROCESS_ROLE` | | `api` or `worker` |
 | `LOG_LEVEL` | | `info` |
 | `APP_ORIGINS` | | Exact origins, comma-separated. Never `*`. |
 | `PUBLIC_APP_URL` | | Used in emails and links |
-| `COOKIE_DOMAIN` | | Shared parent domain |
-| `DATABASE_URL` | **Yes** | Pooled connection as `erp_api` |
-| `DATABASE_DIRECT_URL` | **Yes** | Migrations and queue only |
+| `COOKIE_DOMAIN` | | Shared parent domain. Optional. |
+| `TRUST_PROXY` | | How many proxies stand in front of the API. A wrong number lets people fake their IP address. |
+| `DATABASE_URL` | **Yes** | Connection as `erp_api` |
+| `DATABASE_PLATFORM_URL` | **Yes** | Connection as `erp_platform` |
+| `DATABASE_WORKER_URL` | **Yes** | Connection as `erp_worker` |
+| `DATABASE_DIRECT_URL` | **Yes** | The owner's login, for migrations only. Don't give it to the API or worker. |
 | `DATABASE_POOL_MAX` | | `10` per process |
 | `SUPABASE_URL` | | Project address |
 | `SUPABASE_PUBLISHABLE_KEY` | | Sign-in calls made by the API |
 | `SUPABASE_SECRET_KEY` | **Yes** | Bypasses RLS. Auth administration and storage only. |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | | Checked on every token |
-| `CREDENTIALS_ENCRYPTION_KEY` | **Yes** | Encrypts tenants' provider keys; versioned |
-| `SHARE_TOKEN_PEPPER` | **Yes** | Added when hashing public link tokens |
-| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | Key only | |
-| `ERROR_TRACKING_DSN` | | Optional |
-| `RATE_LIMIT_ENABLED` | | `true`. May be off only in tests. |
+| `SHARE_TOKEN_PEPPER` | **Yes** | At least 32 random characters. Used to make invitation links and to hash emails for lockout. Changing it cancels open invitations. |
+| `RATE_LIMIT_ENABLED` | | `true`. Can be off only when `APP_ENV` is `local`. |
+
+**Not read by any code yet:** `CREDENTIALS_ENCRYPTION_KEY` (Phase 7), `EMAIL_PROVIDER`, `EMAIL_API_KEY` and `EMAIL_FROM` (once a provider is chosen), `ERROR_TRACKING_DSN`.
 
 **Tenants' own keys** for payments, WhatsApp, e-invoicing and e-way bills are not environment variables. They are entered in the app and stored encrypted for each tenant.
 
@@ -51,4 +51,4 @@ Checked at start-up by a Zod schema. If one is missing or wrong, the process sto
 - Different values for each environment.
 - Never paste them into chat, tickets or screenshots.
 - Rotation steps are in [DEPLOYMENT.md](DEPLOYMENT.md#7-rotating-secrets).
-- `.gitignore` ignores every `.env*` file. `.env.example` is already tracked; `backend/.env.example` will need `git add -f` or an exception.
+- `.gitignore` ignores every `.env*` file except the two templates, `.env.example` and `backend/.env.example`.

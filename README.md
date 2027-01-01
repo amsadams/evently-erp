@@ -6,7 +6,7 @@ A complete, interactive **frontend** for an event-management ERP (weddings, dest
 
 Built from `event_management_system_architecture.md` (Event = operational centre; receivables ≠ payables; documents are immutable snapshots; ad-hoc items are first-class; money is exact).
 
-**Documentation:** [docs index](docs/README.md) · [user guide](docs/USER_GUIDE.md) · [audit](docs/PROJECT_AUDIT.md) · [backend plan and roadmap](docs/IMPLEMENTATION_ROADMAP.md). The backend is designed there but not built.
+**Documentation:** [docs index](docs/README.md) · [user guide](docs/USER_GUIDE.md) · [audit](docs/PROJECT_AUDIT.md) · [backend plan and roadmap](docs/IMPLEMENTATION_ROADMAP.md). The backend's foundation is in [`backend/`](backend/CLAUDE.md); no screen uses it yet.
 
 ---
 

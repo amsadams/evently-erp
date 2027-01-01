@@ -44,16 +44,18 @@ Cloudflare dashboard → the `evently-erp` Worker → Deployments → choose the
 
 | | Development | Staging | Production |
 |---|---|---|---|
-| Database | Local Supabase | Own project | Own project |
+| Database | PostgreSQL started by `npm run dev` | Own project | Own project |
 | Data | Demo tenant | Demo tenants, never real data | Real |
 | Integrations | Fakes | Provider sandboxes | Live |
-| API docs page | On | On, behind sign-in | Off |
+| API contract (`/api/v1/openapi.json`) | On | On, readable by anyone who can reach it | Off |
 
 No environment shares a database, key or storage bucket with another.
 
 ## 3. Backend hosting (planned)
 
-Two processes from one container image: **api** and **worker**.
+Two processes from one build: `npm start` (**api**) and `npm run worker`. Both need the [variables](ENVIRONMENT_VARIABLES.md#2-backend). There is no container file yet; it depends on the host.
+
+Nothing here has been deployed.
 
 The host (open decision O1) must offer:
 
@@ -67,16 +69,16 @@ The host (open decision O1) must offer:
 ## 4. Supabase set-up (planned)
 
 1. Create the staging and production projects in the chosen region.
-2. Turn on asymmetric JWT signing keys.
-3. Create the database roles from the [schema document](DATABASE_SCHEMA.md#2-tenant-isolation) and revoke `anon` and `authenticated`.
+2. Turn on asymmetric JWT signing keys, and set the access token's life to 900 seconds.
+3. Run `npm run db:migrate` with the owner's login and the three role URLs. It creates the tables and roles, and gives each role the password in its URL.
 4. Turn off public sign-up. Accounts come from invitations.
-5. Create private storage buckets.
+5. Create a **private** storage bucket named `documents`.
 6. Set up your own email sender.
 7. Turn on point-in-time recovery if your plan includes it.
 
 ## 5. Backend release (planned)
 
-1. CI passes: lint, types, unit, integration, isolation tests, build.
+1. CI passes (`.github/workflows/backend.yml`): types, lint, all tests, generated types, build.
 2. Deploy to staging, run migrations, run end-to-end tests.
 3. Confirm a recent production backup.
 4. Run migrations on production. They must work with the version still running.

@@ -2,7 +2,9 @@
 
 The contract for the Evently REST API, version 1.
 
-**Status: contract only.** No endpoint is implemented. From Phase 2 the exact request and response schemas are generated from the Zod schemas as OpenAPI, served at `/api/v1/docs` outside production. If this page and the generated document ever disagree, the generated one is right and this page needs fixing.
+**Status: 48 endpoints are built and tested locally**: sections 2, 3, 17 and the files in section 14, except rows marked *not built*. Everything else is a plan. No screen calls the API yet.
+
+Exact request and response schemas are generated as OpenAPI. Outside production they are served at `/api/v1/openapi.json`, and `npm run openapi` writes them to a file. If this page and that document disagree, the generated one is right and this page needs fixing.
 
 Base path: `/api/v1`. All paths below are relative to it.
 
@@ -15,7 +17,8 @@ Base path: `/api/v1`. All paths below are relative to it.
 | `Authorization: Bearer <token>` | Every endpoint except `/auth/*` sign-in routes, `/public/*`, `/webhooks/*` |
 | `X-Tenant-Id` | Only if the user belongs to several companies. Checked against membership. |
 | `Idempotency-Key` | **Required** where marked 🔑. Any unique value, one per user action. |
-| `If-Match` | On `PATCH` and `PUT`: the `version` you last read |
+| `If-Match` | The `version` you last read. Required on `PATCH`, and on `PUT` for settings and role permissions. Settings never saved have version 0. |
+| `X-Requested-With: evently` | On refresh and logout, which also check `Origin` |
 | `X-Correlation-Id` | Optional. Always returned. |
 
 ### Success
@@ -47,13 +50,13 @@ Base path: `/api/v1`. All paths below are relative to it.
 
 | Status | Codes |
 |---|---|
-| 400 | `BAD_REQUEST`, `IDEMPOTENCY_KEY_REQUIRED` |
+| 400 | `BAD_REQUEST`, `IDEMPOTENCY_KEY_REQUIRED`, `VERSION_REQUIRED`, `TENANT_REQUIRED` |
 | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_SIGNATURE` |
-| 403 | `FORBIDDEN`, `MODULE_DISABLED`, `SELF_APPROVAL`, `SUBSCRIPTION_INACTIVE`, `PLAN_LIMIT_REACHED` |
+| 403 | `FORBIDDEN`, `MODULE_DISABLED`, `SELF_APPROVAL`, `SUBSCRIPTION_INACTIVE`, `PLAN_LIMIT_REACHED`, `SECOND_FACTOR_REQUIRED` |
 | 404 | `NOT_FOUND`, also used for another tenant's records |
-| 409 | `VERSION_CONFLICT`, `INVALID_TRANSITION`, `INSUFFICIENT_STOCK`, `DUPLICATE`, `IN_USE`, `IDEMPOTENCY_MISMATCH` |
+| 409 | `VERSION_CONFLICT`, `INVALID_TRANSITION`, `INSUFFICIENT_STOCK`, `DUPLICATE`, `IN_USE`, `IDEMPOTENCY_MISMATCH`, `DEPENDENCY_MISSING` |
 | 413, 415 | `TOO_LARGE`, `UNSUPPORTED_TYPE` |
-| 422 | `VALIDATION_FAILED`, `PERIOD_LOCKED`, `MAPPING_MISSING`, `ALLOCATION_EXCEEDED`, `CREDIT_LIMIT` |
+| 422 | `VALIDATION_FAILED`, `PERIOD_LOCKED`, `MAPPING_MISSING`, `ALLOCATION_EXCEEDED`, `CREDIT_LIMIT`, `SERIES_FULL` |
 | 429 | `RATE_LIMITED`, with `Retry-After` |
 | 500, 503 | `INTERNAL`, `UNAVAILABLE` |
 
@@ -88,10 +91,10 @@ Adding optional fields is allowed. Removing or changing one needs a new version,
 | POST | `/auth/refresh` | Cookie | Rotates the refresh token |
 | POST | `/auth/logout` | Cookie | Revokes this session |
 | POST | `/auth/password/forgot` | Public | Always 202, whether or not the account exists |
-| POST | `/auth/password/reset` | Email token | Ends other sessions |
+| POST | `/auth/password/reset` | Email token | Ends every session |
 | POST | `/auth/password/change` | Signed in | Needs the current password |
-| POST | `/auth/email/verify` | Email token | |
-| POST | `/auth/invitations/accept` | Invitation token | Sets a password and joins the company |
+| POST | `/auth/email/verify` | Email token | *Not built.* The invitation link already proves the address. |
+| POST | `/auth/invitations/accept` | Invitation token | Sets a password and joins the company. Someone who already has an account gives their current password. |
 | GET | `/me` | Signed in | Profile, companies, role, permissions, old permission codes, active modules |
 | GET, PUT | `/me/preferences` | Signed in | Dashboard layout, columns, theme |
 | GET | `/me/sessions` | Signed in | |
@@ -102,7 +105,7 @@ POST /api/v1/auth/login
 { "email": "priya@example.com", "password": "…", "remember": true }
 
 200
-{ "data": { "accessToken": "eyJ…", "expiresIn": 900, "mustChangePassword": false } }
+{ "data": { "accessToken": "eyJ…", "expiresIn": 900 } }
 ```
 
 Errors: `401 INVALID_CREDENTIALS`, same for a wrong email or password; `429` after repeated failures.
@@ -112,16 +115,18 @@ Errors: `401 INVALID_CREDENTIALS`, same for a wrong email or password; `429` aft
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET, PATCH | `/tenant/profile` | `settings.view`, `settings.manage_settings` | |
-| GET, PUT | `/tenant/settings/:group` | same | Groups: `general`, `sales`, `inventory`, `rental`, `store`, `attendance`, `security`, `reminders`, `notifications`, `workflow`, `accounting`, `tax`, `payroll`, `incentives` |
-| GET | `/tenant/modules` | `settings.view` | With dependencies and plan availability |
-| POST | `/tenant/modules/:key/enable`, `/tenant/modules/:key/disable` | `modules.manage_settings` | Disable returns `409 IN_USE` with the modules that need it |
+| GET, PUT | `/tenant/settings/:group` | same | **Built: `workflow`.** Each other group comes with its phase: `general`, `sales`, `inventory`, `rental`, `store`, `attendance`, `security`, `reminders`, `notifications`, `accounting`, `tax`, `payroll`, `incentives` |
+| GET | `/tenant/modules` | `settings.view` | With what each needs and whether the plan includes it |
+| POST | `/tenant/modules/:key/enable`, `/tenant/modules/:key/disable` | `modules.manage_settings` | Needs a `reason`. Disable returns `409 IN_USE` with the modules that need it; enable returns `409 DEPENDENCY_MISSING`. |
 | GET | `/tenant/subscription`, `/tenant/usage` | `subscription.view` | |
 | GET | `/staff`, `/staff/:id` | `staff.view` | |
+| GET | `/staff/invitations` | `staff.view` | Open ones |
+| POST | `/staff/invitations/:id/revoke` | `staff.create` | |
 | POST | `/staff/invitations` | `staff.create` | Checks the plan's user limit and [role rank](SECURITY_DOCUMENTATION.md#5-preventing-escalation) |
-| PATCH | `/staff/:id` | `staff.edit` | Can't change your own role |
-| POST | `/staff/:id/activate`, `/staff/:id/deactivate`, `/staff/:id/unlock`, `/staff/:id/reset-password` | `staff.edit` | Target must rank below you |
+| PATCH | `/staff/:id` | `staff.edit` | Changes the role. Never your own. |
+| POST | `/staff/:id/activate`, `/staff/:id/deactivate`, `/staff/:id/unlock`, `/staff/:id/reset-password` | `staff.edit` | Target must rank below you. Reset emails the person a link. |
 | GET, POST | `/roles` | `roles.view`, `roles.create` | |
-| PATCH, DELETE | `/roles/:id` | `roles.edit`, `roles.delete` | System roles can't be deleted; roles in use return `IN_USE` |
+| GET, PATCH, DELETE | `/roles/:id` | `roles.view`, `roles.edit`, `roles.delete` | System roles can't be deleted; roles in use return `IN_USE` |
 | PUT | `/roles/:id/permissions` | `roles.edit` | Only permissions you hold |
 | GET | `/audit-logs` | `audit_logs.view` | Read only, cursor paging |
 
@@ -424,12 +429,12 @@ Separate permissions, second factor required, every call audited.
 | Method | Path | Notes |
 |---|---|---|
 | GET, POST | `/platform/tenants` | Creates the company and invites its owner |
-| PATCH | `/platform/tenants/:id` | |
+| PATCH | `/platform/tenants/:id` | *Not built* |
 | POST | `/platform/tenants/:id/suspend`, `/platform/tenants/:id/reactivate` | |
 | GET, POST | `/platform/plans` | |
 | PUT | `/platform/tenants/:id/subscription` | |
-| POST | `/platform/tenants/:id/support-access` | Reason and expiry required |
-| GET, POST | `/platform/tax-rules` | Publish approved rule versions |
+| POST | `/platform/tenants/:id/support-access` | *Not built.* Reason and expiry required. |
+| GET, POST | `/platform/tax-rules` | *Not built.* Publish approved rule versions. |
 
 ## 18. Health
 
