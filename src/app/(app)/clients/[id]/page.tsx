@@ -37,6 +37,7 @@ export default function ClientDetail() {
   const docs = db.documents.filter((d) => events.some((e) => e.id === d.eventId) && !d.superseded);
   const outstanding = invoices.filter((i) => i.type !== "Proforma").reduce((a, i) => a + invoiceBalance(db, i), 0);
   const booked = events.reduce((a, e) => a + eventFinancials(db, e).estimatedRevenue, 0);
+  const advance = events.reduce((a, e) => a + eventFinancials(db, e).advanceUnapplied, 0);
   const received = events.reduce((a, e) => a + eventFinancials(db, e).received, 0);
 
   return (
@@ -52,7 +53,7 @@ export default function ClientDetail() {
         </>} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Events" value={events.length} /><Stat label="Booked value" value={money(booked)} basis="Estimated" />
-        <Stat label="Received" value={money(received)} basis="Paid" tone="success" /><Stat label="Outstanding" value={money(outstanding)} basis="Outstanding" tone={outstanding ? "danger" : undefined} />
+        <Stat label="Received" value={money(received)} basis="Paid" tone="success" /><Stat label="Outstanding" value={money(outstanding)} basis="Outstanding" tone={outstanding ? "danger" : undefined} sub={advance ? `${money(advance)} advance not applied` : undefined} />
       </div>
       <TabsRoot value={tab} onValueChange={setTab} tabs={[{ value: "overview", label: "Overview" }, { value: "events", label: "Events", count: events.length }, { value: "comms", label: "Communication", count: comms.length }, { value: "billing", label: "Quotes & invoices", count: quotes.length + invoices.length }, { value: "docs", label: "Documents", count: docs.length }]}>
         <TabPanel value="overview">

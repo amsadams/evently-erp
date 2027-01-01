@@ -3,11 +3,12 @@ import type { DB, Invoice, InvoiceKind, InvoiceLine, InvoiceType, Milestone2, Pa
 import { uid } from "@/lib/utils";
 import { toISODate, todayISO } from "@/lib/formatting";
 import { computeQuote, agreementTotal } from "@/lib/calculations/quote";
-import { computeInvoiceTotals } from "@/lib/calculations/invoice";
-import { invoiceBalance } from "@/lib/calculations/finance";
+import { computeInvoiceTotals, creditNoteParts } from "@/lib/calculations/invoice";
+import { creditNotesFor, invoiceBalance, invoiceCreditLeft, isTaxDocument, planAdvance } from "@/lib/calculations/finance";
 import { percentOf } from "@/lib/calculations/money";
-import { mutate } from "@/stores/db";
-import { logAudit, nextNumber, notify } from "./core";
+import { money } from "@/lib/formatting";
+import { mutate, useDB } from "@/stores/db";
+import { logAudit, nextNumber, notify, type D } from "./core";
 import { fail, ok, type Result } from "./events";
 import { generateInvoiceDoc, generateQuotationDoc, generateReceiptDoc } from "./documents";
 import { COMMITTED_STATUSES } from "@/lib/calculations/finance";
@@ -158,6 +159,8 @@ export function convertToBooking(quoteId: string, milestones: { name: string; pc
 export interface NewInvoiceInput {
   eventId: string; clientId: string; type: InvoiceType; kind: InvoiceKind; salesOrderId?: string; milestoneId?: string; lines: InvoiceLine[]; taxMode: TaxMode;
   dueDate: string; note: string; issue: boolean; refInvoiceId?: string;
+  applyAdvance?: boolean; // adjust the event's unused advance against this invoice as it is issued
+  totals?: ReturnType<typeof computeInvoiceTotals>; // exact totals, when they derive from another document
 }
 export function createInvoice(input: NewInvoiceInput): Result<string> {
   const denied = authorize("finance.write"); if (denied) return fail(denied);
@@ -170,7 +173,7 @@ export function createInvoice(input: NewInvoiceInput): Result<string> {
       const m = so?.milestones.find((x) => x.id === input.milestoneId);
       if (m?.invoiceId) { err = "This milestone is already invoiced."; return; }
     }
-    const totals = computeInvoiceTotals(input.lines, input.taxMode);
+    const totals = input.totals ?? computeInvoiceTotals(input.lines, input.taxMode);
     id = uid("inv");
     const key = input.type === "Proforma" ? "proforma" : input.type === "Credit Note" ? "creditNote" : "invoice";
     const inv: Invoice = {
@@ -183,10 +186,33 @@ export function createInvoice(input: NewInvoiceInput): Result<string> {
       if (m) m.invoiceId = id;
     }
     logAudit(d, input.issue ? "Issued" : "Drafted", "Invoice", id, `${input.type} ${inv.ref} ${input.issue ? "issued" : "drafted"}`, input.eventId);
+    if (input.issue && input.applyAdvance) applyAdvanceInDraft(d, id);
     if (input.issue) notify(d, { type: "payment", severity: "info", title: `${input.type} ${inv.ref} issued`, body: `Payment due ${inv.dueDate}.`, link: `/invoices`, dedupeKey: `inv-issued:${id}` });
   });
   if (!err && input.issue) generateInvoiceDoc(id);
   return err ? fail(err) : ok(id);
+}
+
+/** Adjusts as much of the event's unused advance as the invoice needs. Returns the amount. */
+function applyAdvanceInDraft(d: D, invoiceId: string): number {
+  const inv = d.invoices.find((x) => x.id === invoiceId)!;
+  let sum = 0;
+  for (const { paymentId, amount } of planAdvance(d as unknown as DB, inv)) {
+    const p = d.payments.find((x) => x.id === paymentId)!;
+    (p.applied ??= []).push({ invoiceId, amount, date: todayISO() });
+    sum += amount;
+  }
+  if (sum) logAudit(d, "Advance applied", "Invoice", invoiceId, `Advance of ${money(sum)} adjusted against ${inv.ref}`, inv.eventId);
+  return sum;
+}
+
+export function applyAdvance(invoiceId: string): Result<number> {
+  const denied = authorize("finance.write"); if (denied) return fail(denied);
+  let sum = 0;
+  mutate((d) => { if (d.invoices.some((x) => x.id === invoiceId)) sum = applyAdvanceInDraft(d, invoiceId); });
+  if (!sum) return fail("There is no unused advance to apply to this invoice.");
+  generateInvoiceDoc(invoiceId);
+  return ok(sum);
 }
 
 export function issueInvoice(id: string) {
@@ -205,6 +231,8 @@ export function voidInvoice(id: string, reason: string): Result {
   mutate((d) => {
     const i = d.invoices.find((x) => x.id === id); if (!i) { err = "Not found"; return; }
     if (d.payments.some((p) => p.invoiceId === id)) { err = "Payments are recorded against this invoice. Issue a credit note instead of voiding."; return; }
+    if (creditNotesFor(d as unknown as DB, id).length) { err = "Credit notes are issued against this invoice. Void them first."; return; }
+    d.payments.forEach((p) => { if (p.applied) p.applied = p.applied.filter((x) => x.invoiceId !== id); }); // the advance is free to use again
     i.status = "Void"; i.voidReason = reason;
     d.salesOrders.forEach((s) => s.milestones.forEach((m) => { if (m.invoiceId === id) m.invoiceId = undefined; }));
     logAudit(d, "Voided", "Invoice", id, `${i.type} ${i.ref} voided: ${reason}`, i.eventId);
@@ -214,15 +242,16 @@ export function voidInvoice(id: string, reason: string): Result {
 
 export function issueCreditNote(invoiceId: string, amount: number, reason: string): Result<string> {
   const denied = authorize("finance.write"); if (denied) return fail(denied);
-  let src: Invoice | undefined;
-  mutate((d) => { src = JSON.parse(JSON.stringify(d.invoices.find((x) => x.id === invoiceId) ?? null)) ?? undefined; });
-  if (!src) return fail("Invoice not found");
-  const s: Invoice = src;
-  if (s.status !== "Issued" || s.type === "Credit Note" || s.type === "Proforma") return fail("Credit notes apply to issued tax invoices / bills of supply.");
-  if (amount <= 0 || amount > s.total) return fail("Credit amount must be between 0 and the invoice total.");
+  const db = useDB.getState() as unknown as DB;
+  const s = db.invoices.find((x) => x.id === invoiceId);
+  if (!s) return fail("Invoice not found");
+  if (s.status !== "Issued" || !isTaxDocument(s)) return fail("Credit notes apply to issued tax invoices / bills of supply.");
+  const left = invoiceCreditLeft(db, s);
+  if (!left) return fail("This invoice is already fully credited.");
+  if (amount <= 0 || amount > left) return fail(`Enter an amount up to ${money(left)}, the part not yet credited.`);
   return createInvoice({
     eventId: s.eventId, clientId: s.clientId, type: "Credit Note", kind: "Adjustment", salesOrderId: s.salesOrderId, refInvoiceId: s.id,
-    lines: [{ id: uid("il"), description: `Credit against ${s.ref}: ${reason}`, amount, taxRate: 0 }], taxMode: "none", dueDate: todayISO(), note: reason, issue: true,
+    ...creditNoteParts(s, amount, creditNotesFor(db, s.id), `Credit against ${s.ref}: ${reason}`), dueDate: todayISO(), note: reason, issue: true,
   });
 }
 

@@ -5,13 +5,13 @@ import { FileText, Plus, Receipt, Undo2 } from "lucide-react";
 import { useDB } from "@/stores/db";
 import { openCreate } from "@/stores/ui";
 import { useCurrentUser } from "@/hooks/use-app";
-import { departmentSpend, eventFinancials, invoiceBalance, invoicePaid, invoiceStatus, quoteTotal } from "@/lib/calculations/finance";
+import { departmentSpend, eventFinancials, invoiceBalance, invoiceCreditLeft, invoicePaid, invoiceStatus, quoteTotal } from "@/lib/calculations/finance";
 import { fmtDate, money } from "@/lib/formatting";
 import { setExpenseStatus } from "@/services/ops";
 import { generateInvoiceDoc, generateReceiptDoc } from "@/services/documents";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Progress, Stat, StatusBadge } from "@/components/ui/primitives";
 import { usePreview } from "@/components/documents/doc-preview";
-import { CreditNoteDialog, InvoiceDialog, PaymentDialog, RefundDialog } from "@/features/finance/billing";
+import { canApplyAdvance, confirmAdvance, CreditNoteDialog, InvoiceAdjustments, InvoiceDialog, PaymentDialog, RefundDialog } from "@/features/finance/billing";
 import { MoneyBarChart } from "@/components/charts/charts";
 import type { DB, Invoice } from "@/types";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ export function FinanceTab({ eventId }: { eventId: string }) {
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Estimated revenue" value={money(f.estimatedRevenue)} basis={f.basis} />
         <Stat label="Invoiced (tax invoices)" value={money(f.invoiced)} basis="Invoiced" sub={f.requested ? `+ ${money(f.requested)} requested (proforma)` : undefined} />
-        <Stat label="Received" value={money(f.received)} basis="Paid" tone="success" sub={`${money(f.receivable)} receivable`} />
+        <Stat label="Received" value={money(f.received)} basis="Paid" tone="success" sub={`${money(f.receivable)} receivable${f.advanceUnapplied ? ` · ${money(f.advanceUnapplied)} advance not applied` : ""}`} />
         <Stat label="Vendor committed" value={money(f.vendorCommitted)} basis="Committed" sub={`Billed ${money(f.vendorBilled)} · Paid ${money(f.vendorPaid)}`} />
         <Stat label="Expenses" value={money(f.expensesRecorded)} basis="Recorded" sub={`${money(f.expensesPaid)} paid`} />
         <Stat label="Estimated profit" value={money(f.estimatedProfit)} basis="Estimated" tone={f.estimatedProfit < 0 ? "danger" : "success"} sub={`${f.estimatedMargin.toFixed(1)}%`} />
@@ -83,11 +83,12 @@ export function FinanceTab({ eventId }: { eventId: string }) {
           <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-sm"><thead className="bg-canvas text-xs text-muted"><tr>{["Document", "Type", "Due", "Total", "Paid", "Balance", "Status", ""].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">{invoices.map((i) => (
               <tr key={i.id}><td className="px-3 py-2 font-medium">{i.ref}</td><td className="px-3 py-2 text-muted">{i.type} · {i.kind}</td><td className="px-3 py-2">{fmtDate(i.dueDate, "dd MMM")}</td>
-                <td className="px-3 py-2 tabular-nums">{money(i.total)}</td><td className="px-3 py-2 tabular-nums">{i.type === "Credit Note" ? "—" : money(invoicePaid(db, i.id))}</td><td className={cn("px-3 py-2 tabular-nums", invoiceBalance(db, i) > 0 && "font-medium")}>{i.type === "Credit Note" ? "—" : money(invoiceBalance(db, i))}</td>
+                <td className="px-3 py-2 tabular-nums">{money(i.total)}</td><td className="px-3 py-2 tabular-nums">{i.type === "Credit Note" ? "—" : money(invoicePaid(db, i.id))}</td><td className={cn("px-3 py-2 tabular-nums", invoiceBalance(db, i) > 0 && "font-medium")}>{i.type === "Credit Note" ? "—" : money(invoiceBalance(db, i))}<InvoiceAdjustments db={db} invoice={i} /></td>
                 <td className="px-3 py-2"><StatusBadge status={invoiceStatus(db, i)} /></td>
                 <td className="whitespace-nowrap px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={() => showDoc(i.id, "invoice")}><FileText className="h-3.5 w-3.5" />PDF</Button>
                   {canFin && i.status === "Issued" && invoiceBalance(db, i) > 0 && <Button size="sm" variant="outline" onClick={() => setPayInv(i)}>Record payment</Button>}
-                  {canFin && i.status === "Issued" && (i.type === "Tax Invoice" || i.type === "Bill of Supply") && <Button size="sm" variant="ghost" onClick={() => setCnInv(i)}>Credit note</Button>}</td></tr>
+                  {canFin && canApplyAdvance(db, i) && <Button size="sm" variant="ghost" onClick={() => confirmAdvance(db, i)}>Apply advance</Button>}
+                  {canFin && i.status === "Issued" && (i.type === "Tax Invoice" || i.type === "Bill of Supply") && invoiceCreditLeft(db, i) > 0 && <Button size="sm" variant="ghost" onClick={() => setCnInv(i)}>Credit note</Button>}</td></tr>
             ))}</tbody></table></div>
         )}
       </Card>

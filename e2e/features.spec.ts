@@ -169,6 +169,9 @@ test.describe("signed in", () => {
 
   test("registers and ledgers show running balances", async ({ page }) => {
     await ready(page, "/registers");
+    await expect(page.getByLabel("From")).toHaveValue(/-04-01$/); // opens on the financial year
+    await expect(page.getByLabel("To", { exact: true })).toHaveValue(/-03-31$/);
+    await page.getByLabel("From").fill("2020-04-01"); // demo invoices are dated from today, so early April would hide them
     await expect(page.getByText(/INV\/2026-27/).first()).toBeVisible();
     await ready(page, "/ledgers");
     await expect(page.getByText("Opening", { exact: true })).toBeVisible();

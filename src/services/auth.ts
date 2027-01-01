@@ -1,7 +1,8 @@
-import type { Credential, User } from "@/types";
+import type { Credential, DB, User } from "@/types";
 import { mutate, useDB } from "@/stores/db";
 import { useSession } from "@/stores/session";
 import { passwordProblems, pbkdf2, randomHex, safeEqual, temporaryPassword } from "@/lib/auth/crypto";
+import { staffChangeBlocked } from "@/lib/permissions";
 import { uid } from "@/lib/utils";
 import { authorize, logAudit } from "./core";
 import { fail, ok, type Result } from "./events";
@@ -79,9 +80,12 @@ async function newCredential(userId: string, password: string, mustChange: boole
   return { userId, salt, hash: await pbkdf2(password, salt, 120000), iterations: 120000, mustChange, failedAttempts: 0, changedAt: new Date().toISOString() };
 }
 
+/** Permission to manage staff, and enough access of one's own for this account and role. */
+const staffDenied = (userId?: string, roleId?: string) => authorize("staff.manage") ?? staffChangeBlocked(useDB.getState() as unknown as DB & { currentUserId: string }, userId, roleId);
+
 /** Creates a staff account with a one-time temporary password (shown once to the admin). */
 export async function createStaff(input: Omit<User, "id" | "active">): Promise<Result<{ userId: string; tempPassword: string }>> {
-  const denied = authorize("staff.manage"); if (denied) return fail(denied);
+  const denied = staffDenied(undefined, input.roleId); if (denied) return fail(denied);
   const db = useDB.getState();
   if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) return fail("A user with this email already exists.");
   const id = uid("u");
@@ -96,7 +100,7 @@ export async function createStaff(input: Omit<User, "id" | "active">): Promise<R
 }
 
 export async function resetPassword(userId: string): Promise<Result<string>> {
-  const denied = authorize("staff.manage"); if (denied) return fail(denied);
+  const denied = staffDenied(userId); if (denied) return fail(denied);
   const temp = temporaryPassword();
   const cred = await newCredential(userId, temp, true);
   mutate((d) => {
@@ -106,24 +110,23 @@ export async function resetPassword(userId: string): Promise<Result<string>> {
   return ok(temp);
 }
 
-export function unlockAccount(userId: string) {
-  if (authorize("staff.manage")) return;
+export function unlockAccount(userId: string): Result {
+  const denied = staffDenied(userId); if (denied) return fail(denied);
   mutate((d) => { const c = d.credentials.find((x) => x.userId === userId); if (c) { c.lockedUntil = undefined; c.failedAttempts = 0; logAudit(d, "Unlocked", "Security", userId, "Account unlocked"); } });
+  return ok(undefined);
 }
 
 export function setUserActive(userId: string, active: boolean): Result {
-  const denied = authorize("staff.manage"); if (denied) return fail(denied);
+  const denied = staffDenied(userId); if (denied) return fail(denied);
   if (userId === useDB.getState().currentUserId && !active) return fail("You can't deactivate your own account.");
   mutate((d) => { const u = d.users.find((x) => x.id === userId); if (u) { u.active = active; logAudit(d, active ? "Activated" : "Deactivated", "Staff", userId, `${u.name} ${active ? "activated" : "deactivated"}`); } });
   return ok(undefined);
 }
 
 export function updateStaff(userId: string, patch: Partial<Pick<User, "name" | "email" | "phone" | "roleId" | "departmentId" | "designation">>): Result {
-  const denied = authorize("staff.manage"); if (denied) return fail(denied);
+  const denied = staffDenied(userId, patch.roleId); if (denied) return fail(denied);
   const db = useDB.getState();
   if (patch.email && db.users.some((u) => u.id !== userId && u.email.toLowerCase() === patch.email!.toLowerCase())) return fail("Another user already uses this email.");
-  if (userId === db.currentUserId && patch.roleId && patch.roleId !== db.users.find((u) => u.id === userId)?.roleId && !db.roles.find((r) => r.id === patch.roleId)?.permissions.includes("staff.manage"))
-    return fail("You can't remove your own staff-management access.");
   mutate((d) => { const u = d.users.find((x) => x.id === userId); if (u) { Object.assign(u, patch); logAudit(d, "Updated", "Staff", userId, `Profile of ${u.name} updated`); } });
   return ok(undefined);
 }

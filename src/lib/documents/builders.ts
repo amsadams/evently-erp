@@ -1,6 +1,6 @@
 import type { DB, DocSnapshot, Invoice, Meeting, Payment, Quotation, VendorAssignment } from "@/types";
 import { computeQuote, agreementLineAgreed, agreementTotal, agreementQuotedTotal } from "../calculations/quote";
-import { assignmentTotal, eventFinancials, invoicePaid } from "../calculations/finance";
+import { advanceApplied, assignmentTotal, eventFinancials, invoiceCredited, invoicePaid, invoiceSettled } from "../calculations/finance";
 import { fmtDate, moneyPlain } from "../formatting";
 
 /** jsPDF core fonts do not include the rupee glyph, so documents use "Rs.". */
@@ -116,7 +116,13 @@ export function invoiceDoc(db: DB, inv: Invoice): DocSnapshot {
   const totals: DocSnapshot["totals"] = [["Taxable value", pdfMoney(inv.subtotal)]];
   if (inv.tax) totals.push([`GST (${inv.lines[0]?.taxRate ?? 18}%)`, pdfMoney(inv.tax)]);
   totals.push(["Total", pdfMoney(inv.total), true]);
-  if (inv.type !== "Credit Note") { totals.push(["Received", pdfMoney(paid)]); totals.push(["Balance due", pdfMoney(Math.max(0, inv.total - paid)), true]); }
+  if (inv.type !== "Credit Note") {
+    const advance = advanceApplied(db, inv.id), credited = invoiceCredited(db, inv.id);
+    if (advance) totals.push(["Advance adjusted", pdfMoney(advance)]);
+    totals.push(["Received", pdfMoney(paid)]);
+    if (credited) totals.push(["Credit notes", pdfMoney(credited)]);
+    totals.push(["Balance due", pdfMoney(Math.max(0, inv.total - invoiceSettled(db, inv.id))), true]);
+  }
   const so = db.salesOrders.find((s) => s.id === inv.salesOrderId);
   return {
     kind: inv.type === "Credit Note" ? "Credit Note" : "Client Invoice", title: `${inv.type} ${inv.ref}`, docLabel: label, ref: inv.ref, version: 1, date: fmtDate(inv.issueDate), status: inv.status,
@@ -183,7 +189,7 @@ export function settlementDoc(db: DB, eventId: string): DocSnapshot {
   const f = eventFinancials(db, ev);
   const rows: string[][] = [
     ["Client", "Contract value (estimated)", moneyPlain(f.estimatedRevenue)], ["Client", "Invoiced (tax invoices, net of credit notes)", moneyPlain(f.invoiced)], ["Client", "Received (paid)", moneyPlain(f.received)],
-    ["Client", "Receivable outstanding", moneyPlain(f.receivable)], ["Vendors", "Committed (work orders)", moneyPlain(f.vendorCommitted)], ["Vendors", "Billed (approved bills)", moneyPlain(f.vendorBilled)],
+    ["Client", "Receivable outstanding", moneyPlain(f.receivable)], ...(f.advanceUnapplied ? [["Client", "Advance not yet adjusted", moneyPlain(f.advanceUnapplied)]] : []), ["Vendors", "Committed (work orders)", moneyPlain(f.vendorCommitted)], ["Vendors", "Billed (approved bills)", moneyPlain(f.vendorBilled)],
     ["Vendors", "Paid", moneyPlain(f.vendorPaid)], ["Vendors", "Payable outstanding", moneyPlain(f.vendorPayable)], ["Expenses", "Recorded", moneyPlain(f.expensesRecorded)], ["Expenses", "Paid", moneyPlain(f.expensesPaid)],
   ];
   return {

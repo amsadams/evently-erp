@@ -4,7 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { FileText, Plus } from "lucide-react";
 import { useDB } from "@/stores/db";
 import { useCurrentUser } from "@/hooks/use-app";
-import { invoiceBalance, invoicePaid, invoiceStatus } from "@/lib/calculations/finance";
+import { eventAdvance, invoiceBalance, invoiceCreditLeft, invoicePaid, invoiceStatus } from "@/lib/calculations/finance";
 import { generateInvoiceDoc, generateReceiptDoc } from "@/services/documents";
 import { issueInvoice, voidInvoice } from "@/services/sales";
 import { fmtDate, money, todayISO } from "@/lib/formatting";
@@ -13,7 +13,7 @@ import { DataTable } from "@/components/tables/data-table";
 import { ActionMenu, TabPanel, TabsRoot, confirm, toast } from "@/components/ui/overlays";
 import { Alert, Button, Stat, StatusBadge } from "@/components/ui/primitives";
 import { usePreview } from "@/components/documents/doc-preview";
-import { CreditNoteDialog, InvoiceDialog, PaymentDialog } from "@/features/finance/billing";
+import { canApplyAdvance, confirmAdvance, CreditNoteDialog, InvoiceAdjustments, InvoiceDialog, PaymentDialog } from "@/features/finance/billing";
 import { Modal } from "@/components/ui/overlays";
 import { Field, Select } from "@/components/ui/primitives";
 import type { DB, Invoice, Payment } from "@/types";
@@ -36,6 +36,7 @@ export default function InvoicesPage() {
   const receivable = open.reduce((a, i) => a + invoiceBalance(db, i), 0);
   const overdue = open.filter((i) => invoiceStatus(db, i) === "Overdue").reduce((a, i) => a + invoiceBalance(db, i), 0);
   const requested = rows.filter((i) => i.status === "Issued" && i.type === "Proforma").reduce((a, i) => a + invoiceBalance(db, i), 0);
+  const advances = db.events.reduce((a, e) => a + eventAdvance(db, e.id), 0);
   const received = db.payments.filter((p) => p.category === "client").reduce((a, p) => a + p.amount, 0);
 
   const cols: ColumnDef<Invoice, unknown>[] = [
@@ -45,14 +46,15 @@ export default function InvoicesPage() {
     { accessorKey: "dueDate", header: "Due", cell: ({ row }) => fmtDate(row.original.dueDate, "dd MMM yy") },
     { accessorKey: "total", header: "Total", cell: ({ row }) => <span className="tabular-nums">{money(row.original.total)}</span> },
     { id: "paid", accessorFn: (i) => invoicePaid(db, i.id), header: "Paid", cell: ({ row }) => <span className="tabular-nums text-muted">{row.original.type === "Credit Note" ? "—" : money(row.getValue("paid") as number)}</span> },
-    { id: "balance", accessorFn: (i) => invoiceBalance(db, i), header: "Balance", cell: ({ row }) => <span className="font-medium tabular-nums">{row.original.type === "Credit Note" ? "—" : money(row.getValue("balance") as number)}</span> },
+    { id: "balance", accessorFn: (i) => invoiceBalance(db, i), header: "Balance", cell: ({ row }) => <span className="font-medium tabular-nums">{row.original.type === "Credit Note" ? "—" : money(row.getValue("balance") as number)}<InvoiceAdjustments db={db} invoice={row.original} /></span> },
     { id: "status", accessorFn: (i) => invoiceStatus(db, i), header: "Status", cell: ({ row }) => <StatusBadge status={row.getValue("status") as string} /> },
     { id: "actions", header: "", enableSorting: false, cell: ({ row: { original: i } }) => (
       <div onClick={(e) => e.stopPropagation()}><ActionMenu trigger={<Button variant="ghost" size="sm">Actions</Button>} items={[
         { label: "Preview PDF", icon: <FileText className="h-4 w-4" />, onSelect: () => { const d = generateInvoiceDoc(i.id); if (d) preview.show(d.snapshot); } },
         ...(w && i.status === "Draft" ? [{ label: "Issue", onSelect: () => { issueInvoice(i.id); toast.success("Issued"); } }] : []),
         ...(w && i.status === "Issued" && i.type !== "Credit Note" && invoiceBalance(db, i) > 0 ? [{ label: "Record payment", onSelect: () => setPay(i) }] : []),
-        ...(w && i.status === "Issued" && (i.type === "Tax Invoice" || i.type === "Bill of Supply") ? [{ label: "Issue credit note", onSelect: () => setCn(i) }] : []),
+        ...(w && canApplyAdvance(db, i) ? [{ label: "Apply advance", onSelect: () => confirmAdvance(db, i) }] : []),
+        ...(w && i.status === "Issued" && (i.type === "Tax Invoice" || i.type === "Bill of Supply") && invoiceCreditLeft(db, i) > 0 ? [{ label: "Issue credit note", onSelect: () => setCn(i) }] : []),
         ...(w && i.status !== "Void" ? [{ label: "Void", danger: true, separatorBefore: true, onSelect: async () => { if (await confirm({ title: `Void ${i.ref}?`, message: "Voiding keeps the document in history. If payments exist, issue a credit note instead.", confirmLabel: "Void", danger: true })) { const r = voidInvoice(i.id, "Voided by user"); if (r.ok) toast.success("Invoice voided"); else toast.error(r.error); } } }] : []),
       ]} /></div>
     ) },
@@ -84,13 +86,13 @@ export default function InvoicesPage() {
         actions={w && <Button onClick={() => setPickEvent(true)}><Plus className="h-4 w-4" />New invoice</Button>} />
       <Alert tone="info" className="mb-4">Demo mode: payments are recorded manually and no money is processed. Confirm tax document rules with your accountant before production use.</Alert>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Receivable (tax invoices)" value={money(receivable)} basis="Outstanding" /><Stat label="Overdue" value={money(overdue)} basis="Outstanding" tone={overdue ? "danger" : undefined} />
+        <Stat label="Receivable (tax invoices)" value={money(receivable)} basis="Outstanding" sub={advances ? `${money(advances)} in advances not applied` : undefined} /><Stat label="Overdue" value={money(overdue)} basis="Outstanding" tone={overdue ? "danger" : undefined} />
         <Stat label="Proforma requests open" value={money(requested)} basis="Requested" sub="Not revenue" /><Stat label="Total received" value={money(received)} basis="Paid" tone="success" />
       </div>
       <TabsRoot value={tab} onValueChange={setTab} tabs={[{ value: "invoices", label: "Documents", count: rows.length }, { value: "payments", label: "Payments & receipts", count: db.payments.length }, { value: "aging", label: "Receivables ageing" }]}>
         <TabPanel value="invoices">
           <DataTable data={rows} columns={cols} csvName="invoices" searchText={(i) => `${i.ref} ${db.clients.find((c) => c.id === i.clientId)?.name}`}
-            filters={[{ key: "type", label: "Type", options: ["Proforma", "Tax Invoice", "Bill of Supply", "Credit Note"], get: (i) => i.type }, { key: "status", label: "Status", options: ["Draft", "Issued", "Partially Paid", "Paid", "Overdue", "Void"], get: (i) => invoiceStatus(db, i) }]}
+            filters={[{ key: "type", label: "Type", options: ["Proforma", "Tax Invoice", "Bill of Supply", "Credit Note"], get: (i) => i.type }, { key: "status", label: "Status", options: ["Draft", "Issued", "Partially Paid", "Paid", "Credited", "Overdue", "Void"], get: (i) => invoiceStatus(db, i) }]}
             initialSort={[{ id: "dueDate", desc: false }]} />
         </TabPanel>
         <TabPanel value="payments"><DataTable data={[...db.payments].sort((a, b) => b.date.localeCompare(a.date))} columns={payCols} csvName="payments" searchText={(p) => `${p.ref} ${p.reference} ${p.method}`}

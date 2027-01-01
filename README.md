@@ -6,6 +6,8 @@ A complete, interactive **frontend** for an event-management ERP (weddings, dest
 
 Built from `event_management_system_architecture.md` (Event = operational centre; receivables ≠ payables; documents are immutable snapshots; ad-hoc items are first-class; money is exact).
 
+**Documentation:** [docs index](docs/README.md) · [user guide](docs/USER_GUIDE.md) · [audit](docs/PROJECT_AUDIT.md) · [backend plan and roadmap](docs/IMPLEMENTATION_ROADMAP.md). The backend is designed there but not built.
+
 ---
 
 ## Quick start
@@ -27,7 +29,8 @@ npm run start        # http://localhost:3000
 | Script | What it does |
 |---|---|
 | `npm run dev` | Dev server (Turbopack) |
-| `npm run build` / `npm start` | Production build / server |
+| `npm run build:next` / `npm start` | Production build / server |
+| `npm run build` / `npm run deploy` | Cloudflare build / build and deploy |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (0 errors, 0 warnings) |
 | `npm test` | Vitest unit tests for the money / quote / inventory / funnel / finance rules |
@@ -128,7 +131,7 @@ Implemented: manifest (standalone, icons incl. maskable, shortcuts), service wor
 
 ## Deployment
 
-Any Node host (Vercel, Render, Fly, a container) — `npm run build && npm start`. No environment variables are required for the demo (see `.env.example`). Serve over HTTPS for installability. `next.config.ts` already sends `Cache-Control: no-cache` for `/sw.js`.
+Cloudflare Workers is the live target (`npm run deploy`); details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). On any other Node host: `npm run build:next && npm start`. No environment variables are required for the demo (see `.env.example`). Serve over HTTPS for installability. `next.config.ts` already sends `Cache-Control: no-cache` for `/sw.js`.
 
 ## Feature status
 

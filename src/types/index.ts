@@ -210,6 +210,7 @@ export interface Payment {
   id: ID; ref: string; direction: "in" | "out"; category: PaymentCategory; eventId: ID; partyId: ID; amount: Money;
   method: PayMethod; date: ISODate; reference: string; note: string;
   invoiceId?: ID; billId?: ID; assignmentId?: ID; // allocation targets
+  applied?: { invoiceId: ID; amount: Money; date: ISODate }[]; // advance adjusted against tax invoices
 }
 export type ExpenseStatus = "Pending" | "Approved" | "Paid" | "Rejected";
 export interface Expense {
