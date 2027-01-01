@@ -2,7 +2,7 @@
 
 The ten phases from the requirements, with what each delivers, what it waits for and when it counts as done.
 
-**Now:** Phase 1 documents are written and waiting for your review. Phases 2 to 10 have not started. No dates are given, because none have been agreed.
+**Now:** Phase 2 is built and tested on a local PostgreSQL. Its Supabase, hosting and email parts wait for accounts. Phases 3 to 10 have not started. No dates are given, because none have been agreed.
 
 ## 1. Order of work
 
@@ -57,6 +57,13 @@ Delivers this documentation. **Exit:** you approve the architecture and answer o
 | Tenancy | Tenants, settings, modules, plans and limits, platform administration |
 | Shared services | Money, numbering, idempotency, audit, files, outbox, worker, **posting service** |
 | CI | Lint, types, tests against a real PostgreSQL, build |
+
+**State**
+
+- Built and tested locally: everything above except the Supabase row. The list of endpoints is in the [API document](API_DOCUMENTATION.md).
+- Waiting for accounts: the staging project, running the Supabase sign-in and storage adapters for real, the host, the domain and an email provider.
+- Not built yet: enrolling a second factor, which platform administrators need; limits by branch and warehouse, which come with those tables in Phase 3; support access.
+- The CI workflow is written, but has not run on GitHub.
 
 **Needs:** O1 to O4, a Supabase account, a domain. **Exit:** two tenants exist; the isolation, escalation and session tests in the [security document](SECURITY_DOCUMENTATION.md#13-tests-that-must-pass) pass. F5, F15, F18, F19 and F23 can't happen through the API: every endpoint declares a permission, or is listed as public.
 

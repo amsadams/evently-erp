@@ -1,8 +1,8 @@
 # System architecture
 
-How the Evently SaaS is put together: the frontend that exists and the backend that will be built.
+How the Evently SaaS is put together.
 
-**Status: the frontend is built. Everything about the backend is a design** and nothing in it has been run.
+**Status: the frontend is built. The backend's foundation is built and tested locally** (request pipeline, tenancy, access, shared services, worker). Business modules, integrations and hosting are still a design.
 
 ## 1. Goals
 
@@ -50,29 +50,27 @@ A **modular monolith**: one codebase, two processes (API and worker), one databa
 ```
 backend/
   src/
-    config/         environment parsing, constants
-    database/       pool, transaction helper, migrations, generated types
-    middleware/     correlation id, auth, tenant, module, permission, errors
+    config/         environment parsing
+    database/       pool, transaction helper, migration runner, generated types
+    http/           route definition, request pipeline, OpenAPI
     modules/        one folder per business module
-    integrations/   payments, whatsapp, email, einvoice, ewaybill adapters
-    jobs/           queue set-up, schedules, handlers
-    events/         domain event types and the outbox
-    shared/         money, tax, numbering, audit, idempotency, pagination
-    types/  utils/  tests/
+    integrations/   sign-in, storage, email; later payments, whatsapp, einvoice, ewaybill
+    jobs/           outbox worker, handlers, clean-up
+    shared/         money, numbering, posting, audit, idempotency, outbox, permissions
+    app.ts  services.ts  main.ts (API)  worker.ts
+  supabase/migrations/   scripts/   tests/
 ```
 
 Each module has the same files:
 
 | File | Does | Must not |
 |---|---|---|
-| `*.routes.ts` | Paths and middleware order | Contain logic |
-| `*.controller.ts` | Reads the request, calls one service, shapes the response | Touch the database |
+| `*.routes.ts` | Declares each route: who may use it, its schemas, and a handler that calls one service | Contain rules, or touch the database |
 | `*.service.ts` | Business rules and transactions | Know about HTTP |
 | `*.repository.ts` | SQL for this module's tables | Apply business rules |
-| `*.schemas.ts` | Zod request and response schemas; source of the OpenAPI document | |
-| `*.types.ts` | Module types | |
+| `*.schemas.ts` | Zod schemas, when the routes file would get long | |
 
-**Module boundaries.** A module may call another module's *service*, never its repository or tables. If two modules need each other, one raises a domain event. Lint rules should enforce this.
+**Module boundaries.** A module may call another module's *service*, never its repository or tables. If two modules need each other, one raises a domain event. Lint rules enforce this.
 
 ## 4. Life of a request
 
@@ -95,7 +93,7 @@ sequenceDiagram
   Note over D: Worker reads the outbox:<br/>PDF, email, e-invoice
 ```
 
-Order of middleware: correlation ID → security headers → CORS → body limit → rate limit → authentication → tenant → module entitlement → permission → validation → controller → error handler.
+Order: correlation ID → security headers → CORS → rate limit → body limit → authentication → tenant → permission → module → version → validation → idempotency key → handler → response schema → error handler. Permission comes before module, so someone without it learns nothing else.
 
 ## 5. Tenancy
 
@@ -194,7 +192,8 @@ Rules: the registry lives in code; each tenant's state is in `tenant_modules`; a
 | Lists | Server-side paging with a maximum size; keyset paging for movements, journals and audit |
 | Reports | SQL aggregation on indexed columns. Large ones run as jobs and produce a file. Summary tables only where measurement shows the need. |
 | Growing tables | `audit_logs`, `stock_movements`, `journal_lines` are designed so they can be partitioned by month later |
-| Caching | Permissions, modules and settings, in memory for about 30 seconds. Never balances. |
+| Caching | None for permissions, modules or membership: a change must apply on the next request. Never balances. |
+| Rate limits | Counted in each process. Add a shared store before running several API instances. |
 
 ## 10. Observability
 
@@ -211,15 +210,18 @@ Structured JSON logs with correlation ID, tenant ID, user ID, route, status and 
 | D5 | `supabase-js` with the secret key only for Auth admin and Storage | It bypasses RLS, so its use is kept to two files | Using it everywhere |
 | D6 | Integer paise in `bigint` | Already the convention; exact | Decimals or floats |
 | D7 | Append-only stock and journal tables, balances updated in the same transaction | Traceable and fast to read | Balances only |
-| D8 | Outbox table with a Postgres-backed queue (pg-boss proposed) | No Redis to run; the event commits with the data | Calling providers in the request |
+| D8 | Outbox table with our own small worker (`for update skip locked`) | No Redis to run; the event commits with the data. Choose a job library when scheduled jobs are needed. | Calling providers in the request; pg-boss for now |
 | D9 | Refresh token in an `httpOnly` cookie, short-lived access token in memory | A script injection can't steal a long-lived session | Tokens in `localStorage` |
 | D10 | Proforma and advance request are not invoices | Separates requests for money from statutory documents | Today's single `invoices` collection |
-
-Library choices D4 and D8 must be rechecked against current versions when Phase 2 starts.
+| D11 | Routes are declared as data, and the handler is the controller | A route can't exist without saying who may use it; tests and OpenAPI read the same list | Express routers with hand-ordered middleware |
+| D12 | Our own migration runner, with a checksum for each file | Runs the same on a laptop, in CI and on Supabase, and sets role passwords without storing them | Supabase CLI, which needs Docker locally |
+| D13 | Tables in the `erp` schema, not `public` | Supabase's public data API doesn't serve them by default | `public` with every grant removed |
+| D14 | Each access token needs an open session row in our database | Sign-out and "end session" work at once, not when the token expires | Waiting for the token to expire |
+| D15 | Tests and `npm run dev` use a real PostgreSQL from npm | No Docker, and never a pretend database | Local Supabase |
 
 ## 12. Open decisions
 
-These need your answer. The recommendation is used until you say otherwise.
+These need your answer. The recommendation is used until you say otherwise. Phase 2 was built on the recommendations for O1 to O4.
 
 | # | Question | Recommendation | Needed by |
 |---|---|---|---|

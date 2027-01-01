@@ -1,20 +1,33 @@
 # Evently backend
 
-**Status: not built.** This folder holds only these instructions until Phase 2 starts. They are the agreed rules for the code to come. Delete this notice when the project exists, and replace the planned commands with real ones.
+**Status: Phase 2 foundation.** Sign-in, companies, staff, roles, modules, files, audit, numbering and posting work and are tested against real PostgreSQL. The Supabase adapters in `src/integrations` have **not** been run against a real project, and no email provider is connected.
 
 Node.js, Express, TypeScript strict, Zod, Supabase (PostgreSQL, Auth, Storage). A modular monolith with an API process and a worker.
 
 Read first: `../docs/SYSTEM_ARCHITECTURE.md`, `../docs/DATABASE_SCHEMA.md`, `../docs/SECURITY_DOCUMENTATION.md`. Rules: `../docs/BUSINESS_LOGIC_DOCUMENTATION.md`. Contract: `../docs/API_DOCUMENTATION.md`.
 
-## Commands (planned)
+## Commands
 
-`npm run dev`, `npm run worker`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:integration`, `npm run db:migrate`, `npm run db:types`, `npm run openapi`
+```bash
+npm install
+npm run dev             # API and worker on port 4000. Needs no Docker, accounts or .env
+npm run typecheck
+npm run lint
+npm test                # starts its own PostgreSQL
+npm run db:types        # after changing a migration: regenerates src/database/types.ts
+npm run openapi         # writes the contract to openapi.json
+npm run build           # then: npm start (API) and npm run worker, with a full .env
+npm run db:migrate      # needs DATABASE_DIRECT_URL and the three role URLs
+npm run tenant:create   # creates a company and invites its owner
+```
+
+`npm run dev` uses local stand-ins for sign-in, storage and email. Demo sign-ins are in `scripts/dev-seed.json`; emails are saved in `.local/mail`. Delete `.local` to start again.
 
 ## Layers
 
-`routes → controller → service → repository`
+`routes → service → repository`
 
-- Controllers: HTTP only. No rules, no SQL.
+- Routes: declared with `route({…})` in `src/http/route.ts`. The handler is the controller: HTTP only, one service call, no rules, no SQL.
 - Services: rules and transactions. No `req` or `res`.
 - Repositories: SQL for their own module's tables.
 - Call another module through its service, or raise a domain event. Never import its repository.
@@ -22,7 +35,7 @@ Read first: `../docs/SYSTEM_ARCHITECTURE.md`, `../docs/DATABASE_SCHEMA.md`, `../
 ## Never
 
 1. Use a tenant ID from the request without checking membership.
-2. Query outside the tenant transaction helper.
+2. Query outside `db.transaction(ctx, …)`, which sets the company for that transaction.
 3. Use the Supabase secret key for business data. Only Auth administration and storage may use it.
 4. Update or delete a posted invoice, receipt, journal, stock movement or audit entry. Add a reversing or adjusting record.
 5. Put a tax or TDS rate, threshold or section in code.
@@ -45,11 +58,11 @@ Read first: `../docs/SYSTEM_ARCHITECTURE.md`, `../docs/DATABASE_SCHEMA.md`, `../
 
 ## New table
 
-`tenant_id not null`, `unique (tenant_id, id)`, composite foreign keys, RLS enabled **and forced**, isolation policy with `with check`, index led by `tenant_id`, standard columns. Migrations only go forward.
+`tenant_id not null`, `unique (tenant_id, id)`, composite foreign keys, RLS enabled **and forced**, isolation policy with `with check`, index led by `tenant_id`, standard columns with the `touch` trigger, and only the grants it needs. Migrations only go forward; an applied file can't be edited. Then run `npm run db:types`. `tests/database/rules.test.ts` checks all of this on every table.
 
 ## New endpoint
 
-Zod schemas → permission → module check → service → tests for success, validation, permission and wrong tenant → OpenAPI → API document.
+Zod schemas → `access` (a permission, or `member` if the service decides) → `module` if optional → `versioned` and `idempotent` where they apply → service → tests for success, validation, permission and wrong tenant → OpenAPI → API document.
 
 ## Module dependencies
 

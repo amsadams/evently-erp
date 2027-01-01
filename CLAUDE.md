@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-Event-management ERP for Indian event companies. The **frontend** (this folder) is built and runs on browser storage. The **backend** (`backend/`) is designed, not built. Docs index: `docs/README.md`.
+Event-management ERP for Indian event companies. The **frontend** (this folder) is built and runs on browser storage. The **backend** (`backend/`) has its foundation (Phase 2): sign-in, companies, staff, roles and shared services. It runs locally, has not run on Supabase, and no screen uses it yet. Docs index: `docs/README.md`.
 
 ## Commands
 
@@ -48,4 +48,4 @@ Before calling a change done, run typecheck, lint, unit tests and the affected P
 
 ## Backend
 
-Read `backend/CLAUDE.md` before working in `backend/`. When creating the project there, first exclude `backend` from the root `tsconfig.json`, ESLint and Vitest configuration.
+Read `backend/CLAUDE.md` before working in `backend/`. It is a separate project with its own packages and commands; the root type check, lint and tests leave it out.

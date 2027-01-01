@@ -1,8 +1,14 @@
 # Database schema
 
-The planned PostgreSQL schema on Supabase.
+The PostgreSQL schema.
 
-**Status: design.** No migration has been written or run. Column lists show what matters for the design; the migrations will be the final word.
+**Status: 25 tables are built; the rest is design.** The migrations in `backend/supabase/migrations` are the final word. They have run on PostgreSQL 17, not yet on Supabase.
+
+| Built in Phase 2 | Tables |
+|---|---|
+| Platform and access | `plans`, `tenants`, `subscriptions`, `tenant_modules`, `tenant_settings`, `profiles`, `memberships`, `invitations`, `roles`, `role_permissions`, `user_preferences`, `user_sessions`, `login_attempts`, `platform_admins` |
+| Shared services | `audit_logs`, `platform_audit_logs`, `idempotency_keys`, `outbox_events`, `files`, `number_series` |
+| Accounting base | `accounts`, `ledger_mappings`, `accounting_periods`, `journals`, `journal_lines` |
 
 ## 1. Conventions
 
@@ -25,7 +31,7 @@ The planned PostgreSQL schema on Supabase.
 
 ## 2. Tenant isolation
 
-Every tenant table gets the same treatment. Illustrative SQL, not yet run:
+Every tenant table gets the same treatment. This example uses tables that come in Phase 3; the built ones follow the same pattern in the `erp` schema.
 
 ```sql
 create schema app;
@@ -61,14 +67,17 @@ Wrapping the function in `(select …)` lets PostgreSQL evaluate it once per que
 
 | Database role | Used by | RLS |
 |---|---|---|
-| `erp_migrator` | Migrations only | Owner |
-| `erp_api` | API and worker | Enforced, no `BYPASSRLS` |
-| `erp_platform` | Platform administration | Platform tables only |
-| `anon`, `authenticated` | Supabase defaults | **All access to business tables revoked** |
+| The owner (`postgres` on Supabase) | Migrations only | Owner |
+| `erp_api` | API | Enforced, no `BYPASSRLS` |
+| `erp_worker` | Worker | As `erp_api`. Can also see every company's `outbox_events`, and delete idempotency keys older than a day. |
+| `erp_platform` | Platform administration | Platform tables, plus adding the first roles, modules and accounts of a new company. Can't read its books or audit log. |
+| `anon`, `authenticated` | Supabase defaults | **No access to the `erp` schema** |
 
 `memberships` is the exception: its policy matches `user_id`, because it is read before the tenant is known.
 
 ## 3. Platform and access
+
+Branch and warehouse limits, `plan_entitlements`, `usage_counters` and `support_access_grants` below are **not built**. Plans hold their limits and modules in columns, and usage is counted when asked for.
 
 ```mermaid
 erDiagram
@@ -86,8 +95,8 @@ erDiagram
 | Table | Key columns and rules |
 |---|---|
 | `plans`, `plan_entitlements` | Limits for users, branches, storage; modules included |
-| `tenants` | `slug` unique, `status` trial, active, past_due, suspended, closed |
-| `subscriptions` | `plan_id`, `trial_ends_on`, `current_period_end`, `status` |
+| `tenants` | `slug` unique, `status` active, suspended, closed |
+| `subscriptions` | `plan_id`, `trial_ends_on`, `current_period_end`, `status` trial, active, past_due, cancelled. An ended trial or cancelled plan is read-only. |
 | `usage_counters` | `metric`, `period`, `value` |
 | `tenant_modules` | `module_key`, `enabled`, `changed_by`, `reason` |
 | `tenant_settings` | `group_key`, `value jsonb`. Validated by a Zod schema per group. |
@@ -95,6 +104,8 @@ erDiagram
 | `memberships` | `user_id`, `tenant_id`, `role_id`, `employee_id`, `status`, `all_branches`, `all_warehouses` |
 | `membership_branches`, `membership_warehouses` | Access limits |
 | `invitations` | Hashed token, `expires_at`, `role_id` |
+| `user_sessions` | One per sign-in. A token is accepted only while its row is open. |
+| `login_attempts` | Hashed email, failures, `locked_until` |
 | `roles`, `role_permissions` | `is_system`, `rank`; one row per permission code |
 | `user_preferences` | Dashboard layout, columns, theme |
 | `platform_admins`, `support_access_grants` | Separate from tenant users |
@@ -315,7 +326,7 @@ Every other index has to be justified by a real query plan.
 
 ## 13. Migrations
 
-Supabase CLI migrations in `backend/supabase/migrations`, forward-only, one concern each. Order: extensions and roles → tenancy and access → shared services → masters → CRM and events → sales → purchasing → inventory and logistics → accounting and tax → people → optional modules.
+SQL files in `backend/supabase/migrations`, forward-only, one concern each. `npm run db:migrate` applies new ones in order, records a checksum, and refuses to run if an applied file was edited. Order: extensions and roles → tenancy and access → shared services → masters → CRM and events → sales → purchasing → inventory and logistics → accounting and tax → people → optional modules.
 
 A test fails the build if any table with `tenant_id` lacks forced RLS, a policy, or a `tenant_id`-led index.
 

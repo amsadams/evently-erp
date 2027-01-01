@@ -24,6 +24,8 @@ const eslintConfig = defineConfig([
     "e2e/_*.cjs",
     "e2e/_*.mjs",
     "shots/**",
+    // The backend is its own project with its own ESLint configuration.
+    "backend/**",
   ]),
 ]);
 

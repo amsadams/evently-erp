@@ -17,6 +17,8 @@ Known weakness in the CSP: `script-src` allows `'unsafe-inline'`. Move to nonces
 
 Findings F15 to F23 in the [audit](PROJECT_AUDIT.md#7-findings-to-fix-not-copy) are access-control defects that the backend must not repeat. F15 is fixed in the frontend, but a browser check is not a security boundary, so the server must still enforce it.
 
+**The backend's foundation** now enforces sections 3 to 6, 8 and 11 for what is built, tested locally. It is not deployed, so it protects nobody yet. Exceptions are listed in [section 13](#13-tests-that-must-pass).
+
 ## 2. What we defend against
 
 | Threat | Main defence |
@@ -53,13 +55,13 @@ sequenceDiagram
 
 | Topic | Rule |
 |---|---|
-| Access token | Kept in memory only, about 15 minutes |
+| Access token | Kept in memory only, about 15 minutes. Supabase's default is an hour, so this must be set in the project. |
 | Refresh token | `HttpOnly`, `Secure`, `SameSite=Strict`, path limited to the auth routes |
 | Verification | Against the project's published signing keys, checking issuer, audience and expiry. This needs [asymmetric signing keys](https://supabase.com/docs/guides/auth/jwts) turned on. |
-| Deactivation | Membership is checked on each request, so access stops at once and doesn't wait for the token to expire |
+| Deactivation and sign-out | Membership and the session are checked on each request, so access stops at once and doesn't wait for the token to expire |
 | Errors | Same message and similar timing whether or not the account exists |
-| Lockout | Kept from today: 5 failures, 15 minutes, per tenant settings. Plus limits by IP, so an attacker can't lock out a whole company. |
-| New staff | Emailed invitation: single use, 72 hours, stored hashed. No password is shown to an administrator. |
+| Lockout | 5 failures, 15 minutes, for each email. The same for every company, because one person may belong to several. Unknown emails are counted too, so a lockout doesn't reveal an account. Plus a limit by IP. |
+| New staff | Emailed invitation: single use, 72 hours, stored hashed. No password is shown to an administrator. An invitation can't take over an existing account: its own password is needed. |
 | Second factor | Required for platform administrators; recommended for owners and finance roles |
 
 **CSRF.** Business endpoints need the `Authorization` header, which another site can't add. Only refresh and logout use the cookie; they also check `Origin` and require a custom header.
@@ -70,8 +72,8 @@ A request passes only if **all** of these hold:
 
 1. Valid token
 2. Active membership in the tenant, and the tenant is not suspended
-3. Module enabled
-4. Role has the permission
+3. Role has the permission
+4. Module enabled
 5. Record is within the user's branches and warehouses
 6. Extra rules for the record: assignment (drivers), maker-checker, document state
 
@@ -197,20 +199,29 @@ India's Digital Personal Data Protection Act applies in principle. Its duties an
 
 ## 13. Tests that must pass
 
-| Test | Expected |
-|---|---|
-| Every endpoint without a token | `401` |
-| Every endpoint with each default role | Matches the permission table |
-| Tenant A uses tenant B's ID, on every route with an ID | `404`, and an audit entry |
-| Query with no tenant context, as `erp_api` | Zero rows |
-| Insert with another tenant's ID, as `erp_api` | Rejected by the database |
-| Manager gives themselves Administrator | `403` |
-| Creator approves own document | `403` |
-| Webhook with a bad signature | `401`, nothing stored in the books |
-| Same webhook ten times at once | One receipt |
-| HTML renamed to `.pdf` | Rejected |
-| Login limit exceeded | `429` |
-| Driver opens another driver's trip | `404` |
-| Search the built frontend for secret keys | None found |
+**Passing** means it runs in `backend/tests` against a real PostgreSQL, with a local stand-in for Supabase Auth and storage.
+
+| Test | Expected | State |
+|---|---|---|
+| Every endpoint without a token | `401` | Passing |
+| Every endpoint with each default role | Matches the permission table | Passing |
+| Tenant A uses tenant B's ID, on every route with an ID | `404`, and an audit entry | Passing |
+| Query with no tenant context, as `erp_api` | Zero rows | Passing |
+| Insert with another tenant's ID, as `erp_api` | Rejected by the database | Passing |
+| Manager gives themselves Administrator | `403` | Passing |
+| Creator approves own document | `403` | Phase 3, with the first approval |
+| Webhook with a bad signature | `401`, nothing stored in the books | Phase 7 |
+| Same webhook ten times at once | One receipt | Phase 7 |
+| HTML renamed to `.pdf` | Rejected | Passing |
+| Login limit exceeded | `429` | Passing |
+| Driver opens another driver's trip | `404` | Phase 4 |
+| Search the built frontend for secret keys | None found | Phase 9 |
+
+**Still open in the foundation**
+
+- The Supabase sign-in and storage adapters have never run against a real project.
+- There is no way to enrol a second factor yet, so the `/platform` routes can't be used in practice. Create companies with `npm run tenant:create`.
+- Rate limits are counted in each process, so several API instances multiply them.
+- Uploaded files are checked for type and size, not for malware.
 
 An independent penetration test should happen before the first paying tenant.

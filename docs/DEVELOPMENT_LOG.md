@@ -7,8 +7,37 @@ Newest first. Update it at every milestone. Record what actually happened: if a 
 | Phase | State |
 |---|---|
 | Frontend v1 to v3 | Merged to `main` |
-| 1 Audit and architecture | Written, waiting for review |
-| 2 to 10 | Not started |
+| 1 Audit and architecture | Merged to `main` |
+| 2 Core infrastructure | Built and tested locally. Not run on Supabase, not deployed. |
+| 3 to 10 | Not started |
+
+---
+
+## 2027-01-02 · Phase 2: backend foundation
+
+**Completed**
+- Project in `backend/`, separate from the frontend's type check, lint and tests
+- 4 migrations, 25 tables, 3 database roles; row level security forced on every table
+- Request pipeline and 48 endpoints: sign-in, sessions, invitations, company, settings, modules, staff, roles, audit log, files, platform administration
+- Shared services: money, document numbers, idempotency, audit, outbox and worker, posting to accounts
+- `npm run dev` runs all of it with no Docker, accounts or `.env`
+- CI workflow, `backend/.env.example`, generated OpenAPI
+
+**Testing**
+- 108 of 108 backend tests pass against a real PostgreSQL 17; types, lint and build are clean.
+- To check the tests themselves, protections were removed on purpose: 7 in the database, 11 in the code. The tests caught each group. The row lock behind the user limit and module rules was missed at first, because another lock hid it. Two tests were corrected and now catch it.
+- The dev server was tried by hand with two companies: each sees only its own staff, asking for the other's person gives 404, and naming the other company gives 403.
+- The built API and worker start, and the API answers 503 when Supabase can't be reached.
+- Frontend: types, lint, 56 of 56 unit tests and the build pass. Playwright was not run again, because no frontend code changed.
+
+**Not verified**
+- The Supabase sign-in and storage adapters. Tests use local stand-ins, and no Supabase project exists yet.
+- Email. No provider is connected, so outside `npm run dev` invitations wait in the outbox, and are marked failed after repeated attempts.
+- The CI workflow on GitHub.
+
+**Changes from the plan:** decisions D8 and D11 to D15 in the [architecture](SYSTEM_ARCHITECTURE.md#11-decisions). Lockout is the same for every company instead of a company setting. Permissions are not cached.
+
+**Not built from this phase:** second-factor enrolment, branch and warehouse limits, support access.
 
 ---
 

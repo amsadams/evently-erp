@@ -1,0 +1,8 @@
+{
+  "note": "Made-up companies and sign-ins for local development only. Never use these anywhere else.",
+  "password": "evently-local-demo",
+  "companies": [
+    { "name": "Saffron Events", "slug": "saffron-events", "owner": { "email": "owner@saffron.test", "fullName": "Asha Rao" } },
+    { "name": "Marigold Weddings", "slug": "marigold-weddings", "owner": { "email": "owner@marigold.test", "fullName": "Kabir Shah" } }
+  ]
+}
