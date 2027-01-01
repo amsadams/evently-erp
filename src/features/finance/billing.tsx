@@ -4,12 +4,12 @@ import * as React from "react";
 import { z } from "zod";
 import { addDays } from "date-fns";
 import { useDB } from "@/stores/db";
-import { createInvoice, issueCreditNote, recordClientPayment, recordRefund } from "@/services/sales";
-import { invoiceBalance, invoicePaid } from "@/lib/calculations/finance";
+import { applyAdvance, createInvoice, issueCreditNote, recordClientPayment, recordRefund } from "@/services/sales";
+import { advanceApplied, eventAdvance, invoiceBalance, invoiceCredited, invoiceCreditLeft, isTaxDocument } from "@/lib/calculations/finance";
 import { computeInvoiceTotals } from "@/lib/calculations/invoice";
 import { money, toISODate, todayISO } from "@/lib/formatting";
 import { uid } from "@/lib/utils";
-import { Modal, toast } from "@/components/ui/overlays";
+import { Modal, confirm, toast } from "@/components/ui/overlays";
 import { Alert, Button, Field, Input, MoneyInput, Select, Textarea } from "@/components/ui/primitives";
 import { FormDialog } from "@/components/forms/form-dialog";
 import type { DB, Invoice, InvoiceKind, InvoiceType, TaxMode } from "@/types";
@@ -31,9 +31,13 @@ export function InvoiceDialog({ open, onOpenChange, eventId, milestoneId }: { op
   const [due, setDue] = React.useState(todayISO());
   const [note, setNote] = React.useState("");
   const [issue, setIssue] = React.useState(true);
+  const [useAdvance, setUseAdvance] = React.useState(false);
   const [error, setError] = React.useState("");
 
   const milestone = unbilled.find((m) => m.id === mid);
+  const advance = isTaxDocument({ type }) ? eventAdvance(db, eventId) : 0;
+  // A milestone invoice usually leaves the advance out, because the advance was a milestone of its own.
+  React.useEffect(() => setUseAdvance(!mid), [mid, open]);
   React.useEffect(() => {
     if (!open) return;
     setError(""); setNote(""); setIssue(true);
@@ -59,7 +63,7 @@ export function InvoiceDialog({ open, onOpenChange, eventId, milestoneId }: { op
   const totals = computeInvoiceTotals(lines, mode);
 
   const submit = () => {
-    const r = createInvoice({ eventId, clientId: ev!.clientId, type, kind, salesOrderId: milestone ? so?.id : so?.id, milestoneId: milestone?.id, lines, taxMode: mode, dueDate: due, note, issue });
+    const r = createInvoice({ eventId, clientId: ev!.clientId, type, kind, salesOrderId: milestone ? so?.id : so?.id, milestoneId: milestone?.id, lines, taxMode: mode, dueDate: due, note, issue, applyAdvance: useAdvance && advance > 0 });
     if (!r.ok) { setError(r.error); return; }
     toast.success(issue ? `${type} issued` : "Draft saved", issue ? "PDF stored in Documents." : undefined);
     onOpenChange(false);
@@ -85,11 +89,33 @@ export function InvoiceDialog({ open, onOpenChange, eventId, milestoneId }: { op
           <div className="flex justify-between"><span className="text-muted">Taxable value</span><span className="tabular-nums">{money(totals.subtotal)}</span></div>
           <div className="flex justify-between"><span className="text-muted">Tax</span><span className="tabular-nums">{money(totals.tax)}</span></div>
           <div className="mt-1 flex justify-between border-t border-line pt-1 font-semibold"><span>Total</span><span className="tabular-nums">{money(totals.total)}</span></div>
+          {issue && advance > 0 && useAdvance && <>
+            <div className="mt-1 flex justify-between"><span className="text-muted">Advance adjusted</span><span className="tabular-nums">−{money(Math.min(advance, totals.total))}</span></div>
+            <div className="flex justify-between font-semibold"><span>Balance due</span><span className="tabular-nums">{money(Math.max(0, totals.total - advance))}</span></div>
+          </>}
         </div>
+        {issue && advance > 0 && <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 accent-primary" checked={useAdvance} onChange={(e) => setUseAdvance(e.target.checked)} /><span>Adjust the advance already received ({money(advance)})<span className="block text-xs text-muted">Tick this only if the invoice total includes the work the advance was paid for.</span></span></label>}
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="accent-primary" checked={issue} onChange={(e) => setIssue(e.target.checked)} />Issue immediately (uncheck to keep as draft)</label>
       </div>
     </Modal>
   );
+}
+
+/** What besides payments has lowered an invoice's balance. */
+export function InvoiceAdjustments({ db, invoice }: { db: DB; invoice: Invoice }) {
+  if (!isTaxDocument(invoice)) return null;
+  const advance = advanceApplied(db, invoice.id), credited = invoiceCredited(db, invoice.id);
+  if (!advance && !credited) return null;
+  return <span className="block text-xs font-normal text-muted">{[advance && `${money(advance)} advance`, credited && `${money(credited)} credited`].filter(Boolean).join(" · ")}</span>;
+}
+
+/** Whether an open tax invoice could still use an advance the event holds. */
+export const canApplyAdvance = (db: DB, i: Invoice) => i.status === "Issued" && isTaxDocument(i) && invoiceBalance(db, i) > 0 && eventAdvance(db, i.eventId) > 0;
+export async function confirmAdvance(db: DB, i: Invoice) {
+  const amount = Math.min(invoiceBalance(db, i), eventAdvance(db, i.eventId));
+  if (!(await confirm({ title: `Apply advance to ${i.ref}?`, message: `${money(amount)} already received will lower this invoice's balance to ${money(invoiceBalance(db, i) - amount)}. Do this only if the invoice includes the work the advance was paid for.`, confirmLabel: "Apply advance" }))) return;
+  const r = applyAdvance(i.id);
+  if (r.ok) toast.success("Advance applied", `${money(r.data)} adjusted against ${i.ref}.`); else toast.error(r.error);
 }
 
 export function PaymentDialog({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
@@ -123,13 +149,13 @@ export function RefundDialog({ eventId, open, onOpenChange }: { eventId: string;
 }
 
 export function CreditNoteDialog({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
+  const db = useDB() as unknown as DB;
+  const left = invoice ? invoiceCreditLeft(db, invoice) : 0;
   return (
-    <FormDialog open={!!invoice} onOpenChange={(o) => !o && onClose()} title="Issue credit note" size="sm" submitLabel="Issue credit note" description={invoice ? `Against ${invoice.ref} (${money(invoice.total)})` : undefined}
-      schema={z.object({ amount: z.number().int().positive("Enter an amount"), reason: z.string().min(3, "Give a reason") })}
-      fields={[{ name: "amount", label: "Credit amount", type: "money", required: true }, { name: "reason", label: "Reason / adjustment", type: "textarea", required: true }]}
-      defaultValues={{ amount: invoice?.total ?? 0, reason: "" }}
+    <FormDialog open={!!invoice} onOpenChange={(o) => !o && onClose()} title="Issue credit note" size="sm" submitLabel="Issue credit note" description={invoice ? `Against ${invoice.ref} (${money(invoice.total)}). ${money(left)} can still be credited. GST is reversed in proportion.` : undefined}
+      schema={z.object({ amount: z.number().int().positive("Enter an amount").max(Math.max(left, 1), "More than is left to credit"), reason: z.string().min(3, "Give a reason") })}
+      fields={[{ name: "amount", label: "Credit amount (including GST)", type: "money", required: true }, { name: "reason", label: "Reason / adjustment", type: "textarea", required: true }]}
+      defaultValues={{ amount: left, reason: "" }}
       onSubmit={(v: any) => { if (!invoice) return; const r = issueCreditNote(invoice.id, v.amount, v.reason); if (!r.ok) return r.error; toast.success("Credit note issued"); }} />
   );
 }
-
-void invoicePaid;

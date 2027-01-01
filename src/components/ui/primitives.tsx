@@ -115,7 +115,7 @@ export function Badge({ tone = "neutral", children, className, dot = true }: { t
 const STATUS_TONE: Record<string, Tone> = {
   Enquiry: "info", Planning: "primary", Confirmed: "success", "In Progress": "warning", Completed: "neutral", Cancelled: "danger", "On Hold": "warning",
   Draft: "neutral", Sent: "info", "Awaiting Confirmation": "warning", Revised: "warning", Approved: "success", Ordered: "primary", "Partially Completed": "warning",
-  "Internal Review": "warning", Rejected: "danger", Expired: "danger", Converted: "success", Issued: "info", "Partially Paid": "warning", Paid: "success", Overdue: "danger", Void: "neutral",
+  "Internal Review": "warning", Rejected: "danger", Expired: "danger", Converted: "success", Issued: "info", "Partially Paid": "warning", Paid: "success", Credited: "neutral", Overdue: "danger", Void: "neutral",
   Pending: "warning", Disputed: "danger", "To Do": "neutral", Ongoing: "warning", Archived: "neutral", Active: "success", "Low": "neutral", Medium: "info", High: "warning", Critical: "danger",
   Out: "warning", Returned: "neutral",
   New: "info", Contacted: "primary", Proposal: "warning", Negotiation: "warning", Won: "success", Lost: "danger",

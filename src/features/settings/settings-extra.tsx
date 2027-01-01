@@ -9,6 +9,7 @@ import { createStaff, resetPassword, setUserActive, unlockAccount, updateStaff }
 import { exportBackup, importBackup, priceFor, savePriceList } from "@/services/crm2";
 import { updateSettings } from "@/services/admin";
 import { fmtDateTime, money } from "@/lib/formatting";
+import { staffChangeBlocked } from "@/lib/permissions";
 import { Alert, Avatar, Badge, Button, Card, CardHeader, Field, Input, MoneyInput, NumberInput, Select, StatusBadge } from "@/components/ui/primitives";
 import { Modal, confirm, toast } from "@/components/ui/overlays";
 import { FormDialog } from "@/components/forms/form-dialog";
@@ -105,12 +106,13 @@ function PriceListDialog({ initial, onClose }: { initial: Partial<PriceList>; on
 
 /* ============================ Staff accounts & security ============================ */
 export function StaffSecurityTab({ admin, staffAdmin }: { admin: boolean; staffAdmin: boolean }) {
-  const db = useDB() as unknown as DB;
+  const db = useDB() as unknown as DB & { currentUserId: string };
   const [dlg, setDlg] = React.useState<{ user?: User } | null>(null);
   const [secret, setSecret] = React.useState<{ name: string; email: string; pw: string } | null>(null);
   const [policy, setPolicy] = React.useState(db.settings.security);
   React.useEffect(() => setPolicy(db.settings.security), [db.settings.security]);
   const cred = (id: string) => db.credentials.find((c) => c.userId === id);
+  const assignable = db.roles.filter((r) => !staffChangeBlocked(db, dlg?.user?.id, r.id));
   const locked = (id: string) => { const l = cred(id)?.lockedUntil; return !!l && new Date(l) > new Date(); };
 
   return (
@@ -126,11 +128,11 @@ export function StaffSecurityTab({ admin, staffAdmin }: { admin: boolean; staffA
               <td className="px-3 py-2">{db.departments.find((d) => d.id === u.departmentId)?.name}</td>
               <td className="px-3 py-2 text-xs text-muted">{fmtDateTime(cred(u.id)?.lastLoginAt)}</td>
               <td className="px-3 py-2"><div className="flex flex-wrap gap-1"><StatusBadge status={u.active ? "Active" : "Archived"} />{locked(u.id) && <Badge tone="danger"><Lock className="mr-1 inline h-3 w-3" />Locked</Badge>}{cred(u.id)?.mustChange && <Badge tone="warning">Temp password</Badge>}</div></td>
-              <td className="whitespace-nowrap px-3 py-2 text-right">{staffAdmin && <>
+              <td className="whitespace-nowrap px-3 py-2 text-right">{staffAdmin && staffChangeBlocked(db, u.id) && <span className="text-xs text-muted">Managed by administrators</span>}{staffAdmin && !staffChangeBlocked(db, u.id) && <>
                 <Button size="sm" variant="ghost" onClick={() => setDlg({ user: u })}>Edit</Button>
                 <Button size="sm" variant="ghost" onClick={async () => { if (!(await confirm({ title: `Reset password for ${u.name}?`, message: "A one-time temporary password is generated. Their current password stops working immediately.", confirmLabel: "Reset password" }))) return; const r = await resetPassword(u.id); if (r.ok) setSecret({ name: u.name, email: u.email, pw: r.data }); else toast.error(r.error); }}><KeyRound className="h-3.5 w-3.5" />Reset</Button>
-                {locked(u.id) && <Button size="sm" variant="ghost" onClick={() => { unlockAccount(u.id); toast.success("Account unlocked"); }}><Unlock className="h-3.5 w-3.5" />Unlock</Button>}
-                <Button size="sm" variant="ghost" onClick={() => { const r = setUserActive(u.id, !u.active); if (!r.ok) toast.error(r.error); else toast.info(u.active ? "Account deactivated" : "Account activated"); }}>{u.active ? "Deactivate" : "Activate"}</Button>
+                {locked(u.id) && <Button size="sm" variant="ghost" onClick={() => { const r = unlockAccount(u.id); if (r.ok) toast.success("Account unlocked"); else toast.error(r.error); }}><Unlock className="h-3.5 w-3.5" />Unlock</Button>}
+                {u.id !== db.currentUserId && <Button size="sm" variant="ghost" onClick={() => { const r = setUserActive(u.id, !u.active); if (!r.ok) toast.error(r.error); else toast.info(u.active ? "Account deactivated" : "Account activated"); }}>{u.active ? "Deactivate" : "Activate"}</Button>}
               </>}</td>
             </tr>))}</tbody>
         </table></div>
@@ -150,7 +152,7 @@ export function StaffSecurityTab({ admin, staffAdmin }: { admin: boolean; staffA
       <FormDialog open={!!dlg} onOpenChange={(o) => !o && setDlg(null)} size="md" title={dlg?.user ? "Edit staff" : "Add staff"} submitLabel={dlg?.user ? "Save" : "Create account"}
         schema={z.object({ name: z.string().min(2, "Name is required"), email: z.string().email("Enter a valid email"), phone: z.string().optional(), designation: z.string().optional(), roleId: z.string().min(1), departmentId: z.string().min(1) })}
         fields={[{ name: "name", label: "Full name", required: true }, { name: "email", label: "Work email (sign-in)", type: "email", required: true }, { name: "phone", label: "Phone" }, { name: "designation", label: "Designation" },
-          { name: "roleId", label: "Role", type: "select", required: true, options: db.roles.map((r) => ({ value: r.id, label: r.name })) }, { name: "departmentId", label: "Department", type: "select", required: true, options: db.departments.map((d) => ({ value: d.id, label: d.name })) }]}
+          { name: "roleId", label: "Role", type: "select", required: true, hint: dlg?.user?.id === db.currentUserId ? "Another administrator must change your role." : undefined, options: assignable.map((r) => ({ value: r.id, label: r.name })) }, { name: "departmentId", label: "Department", type: "select", required: true, options: db.departments.map((d) => ({ value: d.id, label: d.name })) }]}
         defaultValues={{ name: dlg?.user?.name ?? "", email: dlg?.user?.email ?? "", phone: dlg?.user?.phone ?? "", designation: dlg?.user?.designation ?? "", roleId: dlg?.user?.roleId ?? "r_coord", departmentId: dlg?.user?.departmentId ?? "dp1" }}
         onSubmit={async (v: any) => {
           if (dlg?.user) { const r = updateStaff(dlg.user.id, v); if (!r.ok) return r.error; toast.success("Staff updated"); return; }

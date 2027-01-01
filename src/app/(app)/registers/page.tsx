@@ -1,9 +1,10 @@
 "use client";
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { format, parseISO, startOfMonth } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { useDB } from "@/stores/db";
 import { assignmentTotal, eventFinancials, invoiceStatus, quoteTotal } from "@/lib/calculations/finance";
+import { financialYear } from "@/lib/calculations/periods";
 import { workedHours } from "@/services/attendance";
 import { fmtDate, money, todayISO } from "@/lib/formatting";
 import { PageHeader } from "@/components/layout/page-header";
@@ -59,8 +60,8 @@ const REGISTERS: Register[] = [
 export default function RegistersPage() {
   const db = useDB() as unknown as DB;
   const [rid, setRid] = React.useState("sales");
-  const [from, setFrom] = React.useState(format(startOfMonth(new Date(new Date().getFullYear(), 0, 1)), "yyyy-MM-dd"));
-  const [to, setTo] = React.useState(format(new Date(new Date().getFullYear(), 11, 31), "yyyy-MM-dd"));
+  const [from, setFrom] = React.useState(() => financialYear(new Date()).from);
+  const [to, setTo] = React.useState(() => financialYear(new Date()).to);
   const reg = REGISTERS.find((r) => r.id === rid)!;
   const rows = React.useMemo(() => reg.rows(db).filter((r) => { const x = String(r.date ?? ""); return !x || (x >= from && x <= to); }).sort((a, b) => String(b.date).localeCompare(String(a.date))), [db, reg, from, to]);
   const moneyCols = reg.cols.filter((c) => c.money);

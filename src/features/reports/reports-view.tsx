@@ -7,6 +7,7 @@ import { FileText } from "lucide-react";
 import { useDB } from "@/stores/db";
 import { useCurrentUser } from "@/hooks/use-app";
 import { REPORTS, type ReportChart, type ReportFilter, type ReportKpi, type ReportRow, type ValueKind } from "@/lib/calculations/analytics";
+import { financialYear } from "@/lib/calculations/periods";
 import { reportDoc } from "@/lib/documents/builders";
 import { fmtDate, money, moneyCompact, moneyPlain, toISODate, todayISO } from "@/lib/formatting";
 import { PageHeader } from "@/components/layout/page-header";
@@ -21,14 +22,13 @@ const PDF_ROWS = 500;
 type Period = "all" | "month" | "last90" | "fy" | "lastfy" | "custom";
 const PERIODS: [Period, string][] = [["all", "All time"], ["month", "This month"], ["last90", "Last 90 days"], ["fy", "This financial year"], ["lastfy", "Last financial year"], ["custom", "Choose dates"]];
 
-/** Financial years run April to March. */
 function bounds(p: Period): { from: string; to: string } {
-  const now = new Date(), y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const now = new Date();
   switch (p) {
     case "month": return { from: toISODate(new Date(now.getFullYear(), now.getMonth(), 1)), to: toISODate(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
     case "last90": return { from: toISODate(addDays(now, -89)), to: todayISO() };
-    case "fy": return { from: `${y}-04-01`, to: `${y + 1}-03-31` };
-    case "lastfy": return { from: `${y - 1}-04-01`, to: `${y}-03-31` };
+    case "fy": return financialYear(now);
+    case "lastfy": return financialYear(now, 1);
     default: return { from: "", to: "" };
   }
 }

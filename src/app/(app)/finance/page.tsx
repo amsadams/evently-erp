@@ -86,7 +86,7 @@ export default function FinancePage() {
         <Stat label="Est. revenue" value={moneyCompact(tot((f) => f.estimatedRevenue))} basis="Estimated" />
         <Stat label="Invoiced" value={moneyCompact(tot((f) => f.invoiced))} basis="Invoiced" />
         <Stat label="Received" value={moneyCompact(tot((f) => f.received))} basis="Paid" tone="success" />
-        <Stat label="Receivable" value={moneyCompact(tot((f) => f.receivable))} basis="Outstanding" tone="danger" />
+        <Stat label="Receivable" value={moneyCompact(tot((f) => f.receivable))} basis="Outstanding" tone="danger" sub={tot((f) => f.advanceUnapplied) ? `${moneyCompact(tot((f) => f.advanceUnapplied))} in advances not applied` : undefined} />
         <Stat label="Vendor committed" value={moneyCompact(tot((f) => f.vendorCommitted))} basis="Committed" />
         <Stat label="Vendor payable" value={moneyCompact(tot((f) => f.vendorPayable))} basis="Outstanding" tone="warning" />
         <Stat label="Expenses" value={moneyCompact(tot((f) => f.expensesRecorded))} basis="Recorded" sub={`${moneyCompact(petty)} petty cash`} />
